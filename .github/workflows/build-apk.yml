@@ -41,10 +41,11 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+
       - name: Setup Android SDK
-  uses: android-actions/setup-android@v4
-  with:
-    packages: 'platform-tools'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
       - name: Install Android SDK 34 components
         run: yes | sdkmanager "platforms;android-34" "build-tools;34.0.0"
