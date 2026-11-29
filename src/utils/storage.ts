@@ -1,0 +1,473 @@
+import type {
+  AppId,
+  BuiltinAppId,
+  CustomPidDef,
+  MapShortcut,
+  MapShortcutIcon,
+  ObdChartPidKey,
+  Prefs,
+  StatusBarConfig,
+  StatusBarIconId,
+  TpmsConfig,
+  TpmsWheelPid,
+  TripState,
+  WidgetKind,
+} from '../types/launcher';
+
+export const DEFAULT_STATUS_BAR_ICON_ORDER: StatusBarIconId[] = [
+  'fuel',
+  'coolant',
+  'voltage',
+  'weather',
+  'maint',
+  'data',
+  'gsm',
+  'wifi',
+  'bt',
+  'gps',
+  'hotspot',
+  'alerts',
+  'wakelock',
+  'theme',
+];
+
+export const DEFAULT_STATUS_BAR_HIDDEN_ICONS: StatusBarIconId[] = ['hotspot'];
+
+export function normalizeStatusBarConfig(raw?: Partial<StatusBarConfig>): StatusBarConfig {
+  const base = {
+    clk: raw?.clk ?? 1,
+    sc: raw?.sc ?? 0,
+    dt: raw?.dt ?? 0,
+    wf: raw?.wf ?? 0,
+    bt: raw?.bt ?? 0,
+    md: raw?.md ?? 1,
+    hs: raw?.hs ?? 0,
+    bl: raw?.bl ?? 1,
+    wc: raw?.wc ?? 0,
+    th: raw?.th ?? 1,
+    wk: raw?.wk ?? 1,
+  };
+
+  const validSet = new Set<StatusBarIconId>(DEFAULT_STATUS_BAR_ICON_ORDER);
+  const order: StatusBarIconId[] = [];
+  if (Array.isArray(raw?.iconOrder)) {
+    for (const item of raw.iconOrder) {
+      if (validSet.has(item as StatusBarIconId) && !order.includes(item as StatusBarIconId)) {
+        order.push(item as StatusBarIconId);
+      }
+    }
+  }
+  for (const defId of DEFAULT_STATUS_BAR_ICON_ORDER) {
+    if (!order.includes(defId)) order.push(defId);
+  }
+
+  let hidden: StatusBarIconId[];
+  if (Array.isArray(raw?.hiddenIcons)) {
+    hidden = Array.from(
+      new Set(raw.hiddenIcons.filter((id): id is StatusBarIconId => validSet.has(id as StatusBarIconId)))
+    );
+  } else {
+    const legacyHidden = new Set<StatusBarIconId>(DEFAULT_STATUS_BAR_HIDDEN_ICONS);
+    if (base.wf === 2) legacyHidden.add('wifi');
+    if (base.bt === 2) legacyHidden.add('bt');
+    if (base.md === 2) legacyHidden.add('data');
+    if (base.hs === 1) legacyHidden.add('hotspot');
+    if (!base.bl) legacyHidden.add('alerts');
+    if (!base.wk) legacyHidden.add('wakelock');
+    if (!base.th) legacyHidden.add('theme');
+    hidden = Array.from(legacyHidden);
+  }
+
+  return {
+    ...base,
+    iconOrder: order,
+    hiddenIcons: hidden,
+  };
+}
+
+export const PREFS_KEY = 'hu_prefs_v2';
+export const TRIP_KEY = 'hu_trip_v1';
+
+export const ACCENTS: [string, string][] = [
+  ['Синий', '#2e7bff'],
+  ['Голубой', '#22b8e8'],
+  ['Бирюзовый', '#14c2a3'],
+  ['Зелёный', '#3ccf6e'],
+  ['Лайм', '#a4d62b'],
+  ['Жёлтый', '#f5b82e'],
+  ['Оранжевый', '#ff8a2b'],
+  ['Красный', '#ef4444'],
+  ['Розовый', '#ec4899'],
+  ['Фиолетовый', '#8b5cf6'],
+];
+
+export const FONTS = {
+  oswald: 'Oswald',
+  google: 'DM Sans',
+  noto: 'Noto Sans Display',
+} as const;
+
+export const FONT_SCALE_PRESETS = [
+  { idx: 0 as const, scale: 0.85, short: 'S', pct: '85%', label: 'Мелкий' },
+  { idx: 1 as const, scale: 1, short: 'M', pct: '100%', label: 'Обычный' },
+  { idx: 2 as const, scale: 1.15, short: 'L', pct: '115%', label: 'Крупный' },
+  { idx: 3 as const, scale: 1.28, short: 'XL', pct: '128%', label: 'Максимум' },
+] as const;
+
+export const APP_CATALOG: Record<BuiltinAppId, { n: string; d: string; ok?: boolean }> = {
+  map: { n: 'Карты', d: 'Навигация, позиция и поиск маршрута', ok: true },
+  apps: { n: 'Приложения', d: 'Все модули и программы Android', ok: true },
+  phone: { n: 'Телефон', d: 'Быстрый вызов и звонки', ok: true },
+  tel: { n: 'Телеметрия и OBD', d: 'Диагностика, ошибки, кастомные PID' },
+  trip: { n: 'Бортовой компьютер', d: 'Поездка, расход, запас хода', ok: true },
+  media: { n: 'Музыка', d: 'Треки с устройства и плейлист', ok: true },
+  wx: { n: 'Погода', d: 'Прогноз и дорожные предупреждения' },
+  set: { n: 'Настройки', d: 'Экран, тема, погода, Android и APK' },
+};
+
+export const WIDGET_CATALOG: Record<WidgetKind, { n: string; s: [string, string][] }> = {
+  speed: { n: 'Скорость', s: [['classic', 'Классика'], ['neon', 'Неон'], ['arc', 'Дуга'], ['digit', 'Цифры']] },
+  rpm: { n: 'Обороты', s: [['neon', 'Неон'], ['digit', 'Цифры']] },
+  trip: { n: 'Поездка', s: [['cards', 'Карточки'], ['compact', 'Компактный']] },
+  car: { n: 'Состояние авто', s: [['grid', 'Сетка'], ['list', 'Список'], ['six', '6 показателей']] },
+  eco: { n: 'Эко-рейтинг', s: [['gauge', 'Шкала'], ['cards', 'Детальный']] },
+  weather: { n: 'Погода', s: [['hours', 'По часам'], ['days', 'По дням']] },
+  music: { n: 'Музыка', s: [['cover', 'С обложкой'], ['mini', 'Компактный']] },
+  compass: { n: 'Компас', s: [['dial', 'Циферблат'], ['digit', 'Цифры']] },
+  tpms: { n: 'TPMS', s: [['car', 'Схема авто'], ['list', 'Список']] },
+  oil: { n: 'График OBD-II', s: [['chart', 'График'], ['gauge', 'Шкала + график']] },
+};
+
+export const OBD_CHART_PID_KEYS: ObdChartPidKey[] = [
+  'oilp',
+  'tmp',
+  'rpm',
+  'volt',
+  'oil',
+  'load',
+  'map',
+  'spd',
+  'fuel',
+  'iat',
+];
+
+export function normalizeObdChartPid(raw?: unknown): ObdChartPidKey {
+  return typeof raw === 'string' && OBD_CHART_PID_KEYS.includes(raw as ObdChartPidKey)
+    ? (raw as ObdChartPidKey)
+    : 'oilp';
+}
+
+export const DEFAULT_CUSTOM_PID_PRESETS: Omit<CustomPidDef, 'id' | 'enabled'>[] = [
+  { name: 'Температура АКПП (ATF)', header: '7E1', cmd: '221E1C', formula: 'A-40', unit: '°C', decimals: 0, max: 140 },
+  { name: 'Давление масла (ЭБУ)', header: '7E0', cmd: '221470', formula: '(A*256+B)*0.01', unit: 'бар', decimals: 2, max: 7 },
+  { name: 'Давление в шине ПЛ (TPMS)', header: '750', cmd: '2110', formula: 'A*1.373/100', unit: 'бар', decimals: 1, max: 3.5 },
+  { name: 'Уровень заряда гибрида / SoC', header: '7E4', cmd: '220105', formula: 'A*100/255', unit: '%', decimals: 1, max: 100 },
+  { name: 'Давление топлива (Rail)', header: '', cmd: '0123', formula: '(A*256+B)*10', unit: 'кПа', decimals: 0, max: 200000 },
+];
+
+export const TPMS_OBD_PRESETS: Record<'toyota' | 'hyundai', [TpmsWheelPid, TpmsWheelPid, TpmsWheelPid, TpmsWheelPid]> = {
+  toyota: [
+    { header: '750', cmd: '2110', formula: 'A*1.373/100' },
+    { header: '750', cmd: '2110', formula: 'B*1.373/100' },
+    { header: '750', cmd: '2110', formula: 'C*1.373/100' },
+    { header: '750', cmd: '2110', formula: 'D*1.373/100' },
+  ],
+  hyundai: [
+    { header: '7A0', cmd: '22C00B', formula: 'A*0.01379' },
+    { header: '7A0', cmd: '22C00B', formula: 'B*0.01379' },
+    { header: '7A0', cmd: '22C00B', formula: 'C*0.01379' },
+    { header: '7A0', cmd: '22C00B', formula: 'D*0.01379' },
+  ],
+};
+
+export function createDefaultTpmsConfig(): TpmsConfig {
+  return {
+    unit: 'bar',
+    minBar: 1.9,
+    maxBar: 2.6,
+    obdProfile: 'auto',
+    wheelPids: TPMS_OBD_PRESETS.toyota.map((x) => ({ ...x })) as TpmsConfig['wheelPids'],
+  };
+}
+
+export const DOCK_DEFAULT: (AppId | null)[] = ['map', 'apps', 'tel', 'set', null];
+
+export const DEFAULT_MAP_SHORTCUTS: MapShortcut[] = [
+  { id: 'home', label: 'Домой', icon: 'home', lat: null, lng: null },
+  { id: 'work', label: 'Работа', icon: 'work', lat: null, lng: null },
+  { id: 'wash', label: 'Мойка', icon: 'wash', lat: null, lng: null, searchQuery: 'автомойка' },
+  { id: 'fuel', label: 'Заправка', icon: 'fuel', lat: null, lng: null, searchQuery: 'АЗС заправка' },
+];
+
+const VALID_SHORTCUT_ICONS: MapShortcutIcon[] = ['home', 'work', 'wash', 'fuel', 'pin'];
+
+export function normalizeMapShortcuts(raw?: unknown): MapShortcut[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return DEFAULT_MAP_SHORTCUTS.map((s) => ({ ...s }));
+  }
+  const out: MapShortcut[] = [];
+  for (const item of raw.slice(0, 6)) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<MapShortcut>;
+    const id = String(obj.id || `sc_${out.length}`).slice(0, 32);
+    const label = String(obj.label || 'Точка').trim().slice(0, 18) || 'Точка';
+    const icon: MapShortcutIcon = VALID_SHORTCUT_ICONS.includes(obj.icon as MapShortcutIcon)
+      ? (obj.icon as MapShortcutIcon)
+      : 'pin';
+    const lat = typeof obj.lat === 'number' && Number.isFinite(obj.lat) ? obj.lat : null;
+    const lng = typeof obj.lng === 'number' && Number.isFinite(obj.lng) ? obj.lng : null;
+    out.push({
+      id,
+      label,
+      icon,
+      placeName: obj.placeName ? String(obj.placeName).slice(0, 64) : undefined,
+      address: obj.address ? String(obj.address).slice(0, 140) : undefined,
+      lat,
+      lng,
+      searchQuery: obj.searchQuery ? String(obj.searchQuery).slice(0, 64) : undefined,
+    });
+  }
+  return out.length > 0 ? out : DEFAULT_MAP_SHORTCUTS.map((s) => ({ ...s }));
+}
+
+export function isBuiltinAppId(id: string): id is BuiltinAppId {
+  return Object.prototype.hasOwnProperty.call(APP_CATALOG, id);
+}
+
+export function normalizeDock(arr?: (AppId | null)[]): (AppId | null)[] {
+  const seen = new Set<AppId>();
+  const raw = Array.isArray(arr) ? arr : DOCK_DEFAULT;
+  const cleaned: (AppId | null)[] = raw.map((k) => {
+    const valid = typeof k === 'string' && (isBuiltinAppId(k) || (k.startsWith('pkg:') && k.length > 4));
+    if (k && valid && !seen.has(k)) {
+      seen.add(k);
+      return k;
+    }
+    return null;
+  });
+  let n = cleaned.length;
+  while (n > 0 && !cleaned[n - 1]) n--;
+  cleaned.length = Math.max(4, n + 1);
+  for (let i = 0; i < cleaned.length; i++) {
+    if (cleaned[i] === undefined) cleaned[i] = null;
+  }
+  return cleaned;
+}
+
+export function createDefaultPrefs(): Prefs {
+  return {
+    theme: 'dark',
+    acc: 0,
+    bri: 100,
+    abri: false,
+    name: '',
+    fs: 1,
+    ff: 'oswald',
+    drv: 1,
+    drvT: 20,
+    dock: DOCK_DEFAULT.slice(),
+    tf: 'auto',
+    st: normalizeStatusBarConfig(),
+    m: {
+      odo: 0,
+      oilAt: 0,
+      toAt: 0,
+      tire: 1,
+      tireAt: 0,
+      oi: 10000,
+      si: 10000,
+      history: [],
+    },
+    obd: null,
+    wxOn: true,
+    wu: 'c',
+    wc: null,
+    wa: null,
+    wd: {
+      w: 'speed',
+      chartPid: 'oilp',
+      s: {
+        speed: 'classic',
+        rpm: 'neon',
+        trip: 'cards',
+        car: 'grid',
+        eco: 'gauge',
+        weather: 'hours',
+        music: 'cover',
+        compass: 'dial',
+        tpms: 'car',
+        oil: 'chart',
+      },
+    },
+    wakeLock: true,
+    tankLiters: 55,
+    fuelPrice: 245,
+    customPids: [],
+    tpmsManual: { values: [null, null, null, null], updatedAt: null },
+    tpms: createDefaultTpmsConfig(),
+    mapShortcuts: DEFAULT_MAP_SHORTCUTS.map((s) => ({ ...s })),
+    map: {
+      provider: 'auto',
+      colorMode: 'auto',
+      view3D: true,
+      openFreeMapMigrated: true,
+      quickMapApp: 'google',
+      apiKey: '',
+      trafficDefault: true,
+      followCarDefault: true,
+      osmTileSource: 'openfreemap',
+      osmCustomTileUrl: '',
+      osmTileApiKey: '',
+      osmOrsApiKey: '',
+      offlinePreferEvenOnline: false,
+      offlineFile: null,
+    },
+  };
+}
+
+export function loadPrefs(): Prefs {
+  const def = createDefaultPrefs();
+  try {
+    const raw = localStorage.getItem(PREFS_KEY) || localStorage.getItem('hu_prefs_v1');
+    if (!raw) return def;
+    const parsed = JSON.parse(raw);
+    const merged: Prefs = {
+      ...def,
+      ...parsed,
+      st: normalizeStatusBarConfig(parsed.st),
+      m: { ...def.m, ...(parsed.m || {}), history: Array.isArray(parsed.m?.history) ? parsed.m.history : [] },
+      wd: {
+        w: WIDGET_CATALOG[parsed.wd?.w as WidgetKind] ? parsed.wd.w : def.wd.w,
+        chartPid: normalizeObdChartPid(parsed.wd?.chartPid),
+        s: { ...def.wd.s, ...(parsed.wd?.s || {}) },
+      },
+      customPids: Array.isArray(parsed.customPids) ? parsed.customPids : [],
+      tpmsManual: parsed.tpmsManual?.values ? parsed.tpmsManual : def.tpmsManual,
+      tpms: (() => {
+        const rawTpms = parsed.tpms as Partial<TpmsConfig> | undefined;
+        const unit = rawTpms?.unit === 'psi' || rawTpms?.unit === 'kpa' ? rawTpms.unit : 'bar';
+        const obdProfile =
+          rawTpms?.obdProfile === 'toyota' || rawTpms?.obdProfile === 'hyundai' || rawTpms?.obdProfile === 'custom'
+            ? rawTpms.obdProfile
+            : 'auto';
+        const minBar =
+          typeof rawTpms?.minBar === 'number' && Number.isFinite(rawTpms.minBar)
+            ? Math.min(3.5, Math.max(1.0, rawTpms.minBar))
+            : def.tpms.minBar;
+        const maxBar =
+          typeof rawTpms?.maxBar === 'number' && Number.isFinite(rawTpms.maxBar)
+            ? Math.min(4.5, Math.max(minBar + 0.2, rawTpms.maxBar))
+            : def.tpms.maxBar;
+        const wheelPids =
+          Array.isArray(rawTpms?.wheelPids) && rawTpms.wheelPids.length === 4
+            ? (rawTpms.wheelPids.map((wp, idx) => ({
+                header: typeof wp?.header === 'string' ? wp.header.trim().slice(0, 8) : def.tpms.wheelPids[idx].header,
+                cmd: typeof wp?.cmd === 'string' ? wp.cmd.trim().slice(0, 12) : def.tpms.wheelPids[idx].cmd,
+                formula:
+                  typeof wp?.formula === 'string' && wp.formula.trim()
+                    ? wp.formula.trim().slice(0, 64)
+                    : def.tpms.wheelPids[idx].formula,
+              })) as TpmsConfig['wheelPids'])
+            : def.tpms.wheelPids;
+        return { unit, minBar, maxBar, obdProfile, wheelPids };
+      })(),
+      mapShortcuts: normalizeMapShortcuts(parsed.mapShortcuts),
+      map: {
+        provider:
+          parsed.map?.provider === 'google' || parsed.map?.provider === 'leaflet' || parsed.map?.provider === 'offline'
+            ? parsed.map.provider
+            : 'auto',
+        colorMode:
+          parsed.map?.colorMode === 'dark' || parsed.map?.colorMode === 'light'
+            ? parsed.map.colorMode
+            : 'auto',
+        view3D: typeof parsed.map?.view3D === 'boolean' ? parsed.map.view3D : true,
+        openFreeMapMigrated: true,
+        quickMapApp:
+          parsed.map?.quickMapApp === 'google' ||
+          parsed.map?.quickMapApp === 'waze' ||
+          parsed.map?.quickMapApp === 'yandex' ||
+          parsed.map?.quickMapApp === '2gis'
+            ? parsed.map.quickMapApp
+            : 'google',
+        apiKey: typeof parsed.map?.apiKey === 'string' ? parsed.map.apiKey.trim().slice(0, 128) : '',
+        trafficDefault: typeof parsed.map?.trafficDefault === 'boolean' ? parsed.map.trafficDefault : true,
+        followCarDefault: typeof parsed.map?.followCarDefault === 'boolean' ? parsed.map.followCarDefault : true,
+        osmTileSource: (() => {
+          const rawSrc = parsed.map?.osmTileSource;
+          if (!parsed.map?.openFreeMapMigrated && (rawSrc === 'osm' || !rawSrc)) {
+            return 'openfreemap';
+          }
+          return rawSrc === 'openfreemap' || rawSrc === 'carto' || rawSrc === 'osm' || rawSrc === 'custom'
+            ? rawSrc
+            : 'openfreemap';
+        })(),
+        osmCustomTileUrl:
+          typeof parsed.map?.osmCustomTileUrl === 'string' ? parsed.map.osmCustomTileUrl.trim().slice(0, 300) : '',
+        osmTileApiKey:
+          typeof parsed.map?.osmTileApiKey === 'string' ? parsed.map.osmTileApiKey.trim().slice(0, 128) : '',
+        osmOrsApiKey:
+          typeof parsed.map?.osmOrsApiKey === 'string' ? parsed.map.osmOrsApiKey.trim().slice(0, 160) : '',
+        offlinePreferEvenOnline: Boolean(parsed.map?.offlinePreferEvenOnline),
+        offlineFile:
+          parsed.map?.offlineFile && typeof parsed.map.offlineFile.name === 'string'
+            ? parsed.map.offlineFile
+            : null,
+      },
+      androidAppCache:
+        parsed.androidAppCache && typeof parsed.androidAppCache === 'object' ? parsed.androidAppCache : {},
+    };
+    if (!['dark', 'light', 'auto'].includes(merged.theme)) merged.theme = 'dark';
+    merged.acc = ACCENTS[merged.acc] ? merged.acc | 0 : 0;
+    merged.bri = Math.min(100, Math.max(30, Number(merged.bri) || 100));
+    merged.name = String(merged.name || '').slice(0, 24);
+    merged.fs = [0, 1, 2, 3].includes(merged.fs) ? merged.fs : 1;
+    if (!FONTS[merged.ff]) merged.ff = 'oswald';
+    merged.dock = normalizeDock(merged.dock);
+    merged.drv = merged.drv ? 1 : 0;
+    if (![20, 30, 40].includes(merged.drvT)) merged.drvT = 20;
+    if (!['auto', '24', '12'].includes(merged.tf)) merged.tf = 'auto';
+    merged.wu = merged.wu === 'f' ? 'f' : 'c';
+    merged.tankLiters = Math.min(200, Math.max(20, Number(merged.tankLiters) || 55));
+    merged.fuelPrice = Math.max(0, Number(merged.fuelPrice) || 0);
+    merged.m.oi = Math.min(20000, Math.max(3000, Number(merged.m.oi) || 10000));
+    merged.m.si = Math.min(20000, Math.max(5000, Number(merged.m.si) || 10000));
+    return merged;
+  } catch {
+    return def;
+  }
+}
+
+export function savePrefs(p: Prefs): void {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadTrip(): TripState {
+  const def: TripState = {
+    distanceKm: 0,
+    durationSec: 0,
+    idleSec: 0,
+    maxSpeed: 0,
+    fuelUsedL: 0,
+    startedAt: Date.now(),
+  };
+  try {
+    const raw = localStorage.getItem(TRIP_KEY);
+    if (!raw) return def;
+    return { ...def, ...JSON.parse(raw) };
+  } catch {
+    return def;
+  }
+}
+
+export function saveTrip(t: TripState): void {
+  try {
+    localStorage.setItem(TRIP_KEY, JSON.stringify(t));
+  } catch {
+    // ignore
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "AutoDash",
+  "description": "Автомобильный лаунчер с OBD-II телеметрией, живой картой, погодой, режимом вождения и аудиоплеером.",
+  "requestFramePermissions": ["geolocation", "bluetooth"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

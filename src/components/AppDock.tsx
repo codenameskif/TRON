@@ -1,0 +1,349 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  CloudSun,
+  Compass,
+  Gauge,
+  Home,
+  LayoutGrid,
+  Map as MapIcon,
+  Music,
+  Phone,
+  PinOff,
+  Plus,
+  Route,
+  Settings,
+  Sliders,
+  Smartphone,
+} from 'lucide-react';
+import type { AndroidAppInfo } from '../services/androidBridge';
+import type { AppId, BuiltinAppId } from '../types/launcher';
+import { APP_CATALOG, isBuiltinAppId } from '../utils/storage';
+
+interface AppDockProps {
+  dock: (AppId | null)[];
+  activeApp: AppId | 'home';
+  drivingOn: boolean;
+  androidApps?: AndroidAppInfo[];
+  androidAppCache?: Record<string, { label: string; icon?: string }>;
+  onHomeClick: () => void;
+  onRunApp: (id: AppId, androidMeta?: AndroidAppInfo) => void;
+  onReplaceSlot: (slot: number, id: AppId, androidMeta?: AndroidAppInfo) => void;
+  onUnpinSlot: (slot: number) => void;
+}
+
+export function renderAppIcon(id: AppId, className = 'w-7 h-7 lg:w-8 lg:h-8', customIcon?: string) {
+  if (id.startsWith('pkg:')) {
+    if (customIcon) {
+      return <img src={customIcon} alt="" className={`${className} object-contain rounded-lg`} />;
+    }
+    return <Smartphone className={className} />;
+  }
+  switch (id as BuiltinAppId) {
+    case 'map':
+      return <MapIcon className={className} />;
+    case 'apps':
+      return <LayoutGrid className={className} />;
+    case 'phone':
+      return <Phone className={className} />;
+    case 'tel':
+      return <Gauge className={className} />;
+    case 'trip':
+      return <Route className={className} />;
+    case 'media':
+      return <Music className={className} />;
+    case 'wx':
+      return <CloudSun className={className} />;
+    case 'set':
+      return <Settings className={className} />;
+    default:
+      return <Compass className={className} />;
+  }
+}
+
+export const AppDock: React.FC<AppDockProps> = ({
+  dock,
+  activeApp,
+  drivingOn,
+  androidApps = [],
+  androidAppCache = {},
+  onHomeClick,
+  onRunApp,
+  onReplaceSlot,
+  onUnpinSlot,
+}) => {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [quickMenu, setQuickMenu] = useState<{ slot: number; appId: AppId; left: number; bottom: number } | null>(null);
+  const [pickerSlot, setPickerSlot] = useState<number | null>(null);
+  const lpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lpFired = useRef(false);
+
+  const resolveAppMeta = (id: AppId): { n: string; d: string; ok?: boolean; icon?: string } => {
+    if (isBuiltinAppId(id)) {
+      return APP_CATALOG[id];
+    }
+    const pkg = id.slice(4);
+    const live = androidApps.find((a) => a.packageName === pkg);
+    const cached = androidAppCache[pkg];
+    return {
+      n: live?.label || cached?.label || pkg,
+      d: pkg,
+      ok: true,
+      icon: live?.icon || cached?.icon,
+    };
+  };
+
+  const openMenuForButton = (btn: HTMLElement, slot: number, appId: AppId) => {
+    const r = btn.getBoundingClientRect();
+    const w = 240;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    const bottom = window.innerHeight - r.top + 10;
+    setQuickMenu({ slot, appId, left, bottom });
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setQuickMenu(null);
+        setPickerSlot(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const handleHome = () => {
+    if (scrollRef.current) scrollRef.current.scrollTo({ left: 0, behavior: 'smooth' });
+    onHomeClick();
+  };
+
+  const availableBuiltinForPicker: BuiltinAppId[] =
+    pickerSlot !== null
+      ? (Object.keys(APP_CATALOG) as BuiltinAppId[]).filter((k) => k === dock[pickerSlot] || !dock.includes(k))
+      : [];
+
+  const availableAndroidForPicker: AndroidAppInfo[] =
+    pickerSlot !== null
+      ? androidApps.filter((a) => {
+          const ref: AppId = `pkg:${a.packageName}`;
+          return ref === dock[pickerSlot] || !dock.includes(ref);
+        })
+      : [];
+
+  return (
+    <>
+      <nav
+        className="panel-surface anim-slide-up anim-delay-2 flex items-center px-2 py-1.5 min-h-[74px] lg:min-h-[78px] select-none"
+        aria-label="Приложения"
+      >
+        <button
+          onClick={handleHome}
+          aria-label="Главная"
+          className={`flex-[0_0_20%] grid place-items-center h-14 lg:h-16 rounded-xl transition-colors ${
+            activeApp === 'home' ? 'text-[var(--blue)]' : 'text-[var(--nv)] hover:text-[var(--text)]'
+          }`}
+        >
+          <Home className="w-8 h-8 lg:w-9 lg:h-9" />
+        </button>
+
+        <div
+          ref={scrollRef}
+          onWheel={(e) => {
+            if (e.deltaY && !e.deltaX && scrollRef.current) {
+              scrollRef.current.scrollLeft += e.deltaY;
+            }
+          }}
+          className="flex-1 min-w-0 flex overflow-x-auto no-scrollbar snap-x"
+        >
+          {dock.map((appId, slot) => {
+            if (!appId) {
+              return (
+                <button
+                  key={`add-${slot}`}
+                  onClick={() => setPickerSlot(slot)}
+                  aria-label="Добавить программу"
+                  className="flex-[0_0_25%] snap-start grid place-items-center h-14 lg:h-16 rounded-xl text-[var(--muted)] hover:text-[var(--text)] transition-colors"
+                >
+                  <span className="p-2 rounded-full border-2 border-dashed border-[var(--dim)]">
+                    <Plus className="w-6 h-6" />
+                  </span>
+                </button>
+              );
+            }
+            const info = resolveAppMeta(appId);
+            const isActive = activeApp === appId;
+            return (
+              <button
+                key={`${appId}-${slot}`}
+                aria-label={info.n}
+                title={`${info.n} (удерживайте для настройки)`}
+                onPointerDown={(e) => {
+                  if (e.button > 0) return;
+                  lpFired.current = false;
+                  const target = e.currentTarget;
+                  lpTimer.current = setTimeout(() => {
+                    lpFired.current = true;
+                    if (navigator.vibrate) navigator.vibrate(15);
+                    openMenuForButton(target, slot, appId);
+                  }, 520);
+                }}
+                onPointerUp={() => {
+                  if (lpTimer.current) clearTimeout(lpTimer.current);
+                }}
+                onPointerCancel={() => {
+                  if (lpTimer.current) clearTimeout(lpTimer.current);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  if (lpTimer.current) clearTimeout(lpTimer.current);
+                  lpFired.current = true;
+                  openMenuForButton(e.currentTarget, slot, appId);
+                }}
+                onClick={() => {
+                  if (lpFired.current) {
+                    lpFired.current = false;
+                    return;
+                  }
+                  if (drivingOn && !info.ok) return;
+                  onRunApp(appId);
+                }}
+                className={`flex-[0_0_25%] snap-start grid place-items-center h-14 lg:h-16 rounded-xl transition-all active:scale-95 ${
+                  isActive ? 'text-[var(--blue)]' : 'text-[var(--nv)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50'
+                }`}
+              >
+                {renderAppIcon(appId, 'w-7 h-7 lg:w-8 lg:h-8', info.icon)}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Long-press / Context menu */}
+      {quickMenu && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setQuickMenu(null)} />
+          <div
+            role="menu"
+            style={{ left: quickMenu.left, bottom: quickMenu.bottom }}
+            className="anim-popover fixed z-50 w-60 p-1.5 rounded-2xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col"
+          >
+            <div className="px-3.5 py-2 text-xs text-[var(--muted)] truncate">{resolveAppMeta(quickMenu.appId).n}</div>
+            <button
+              role="menuitem"
+              onClick={() => {
+                const s = quickMenu.slot;
+                setQuickMenu(null);
+                setPickerSlot(s);
+              }}
+              className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm hover:bg-[var(--panel2)] text-left"
+            >
+              <Sliders className="w-4 h-4 text-[var(--muted)]" />
+              Сменить приложение
+            </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                const s = quickMenu.slot;
+                setQuickMenu(null);
+                onUnpinSlot(s);
+              }}
+              className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm hover:bg-[var(--panel2)] text-left"
+            >
+              <PinOff className="w-4 h-4 text-[var(--muted)]" />
+              Открепить
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* App Picker Dialog */}
+      {pickerSlot !== null && (
+        <div
+          className="anim-backdrop fixed inset-0 z-50 bg-black/60 grid place-items-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPickerSlot(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Выбор программы"
+            className="anim-modal w-full max-w-md max-h-[85vh] overflow-y-auto p-5 rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col gap-2"
+          >
+            <h4 className="text-lg font-semibold mb-1">
+              {dock[pickerSlot] ? 'Сменить приложение' : 'Добавить программу'}
+            </h4>
+            {availableBuiltinForPicker.length === 0 && availableAndroidForPicker.length === 0 ? (
+              <p className="text-sm text-[var(--muted)] py-4 text-center">Все приложения уже закреплены в доке.</p>
+            ) : (
+              <>
+                {availableBuiltinForPicker.map((k) => {
+                  const cur = dock[pickerSlot] === k;
+                  return (
+                    <button
+                      key={k}
+                      onClick={() => {
+                        const s = pickerSlot;
+                        setPickerSlot(null);
+                        onReplaceSlot(s, k);
+                      }}
+                      className={`flex items-center gap-3.5 p-3 rounded-2xl bg-[var(--panel2)] text-left hover:opacity-90 ${
+                        cur ? 'ring-2 ring-[var(--blue)]' : ''
+                      }`}
+                    >
+                      <span className="text-[var(--blue)]">{renderAppIcon(k, 'w-6 h-6')}</span>
+                      <div className="flex-1 min-w-0">
+                        <b className="block text-sm font-semibold">{APP_CATALOG[k].n}</b>
+                        <small className="block text-xs text-[var(--muted)] truncate">{APP_CATALOG[k].d}</small>
+                      </div>
+                      {cur && <Check className="w-5 h-5 text-[var(--blue)]" />}
+                    </button>
+                  );
+                })}
+                {availableAndroidForPicker.length > 0 && (
+                  <>
+                    <div className="text-[0.6875rem] uppercase tracking-wider text-[var(--muted)] pt-2 pb-0.5">
+                      Приложения Android
+                    </div>
+                    {availableAndroidForPicker.map((app) => {
+                      const ref: AppId = `pkg:${app.packageName}`;
+                      const cur = dock[pickerSlot] === ref;
+                      return (
+                        <button
+                          key={ref}
+                          onClick={() => {
+                            const s = pickerSlot;
+                            setPickerSlot(null);
+                            onReplaceSlot(s, ref, app);
+                          }}
+                          className={`flex items-center gap-3.5 p-3 rounded-2xl bg-[var(--panel2)] text-left hover:opacity-90 ${
+                            cur ? 'ring-2 ring-[var(--blue)]' : ''
+                          }`}
+                        >
+                          {renderAppIcon(ref, 'w-7 h-7', app.icon)}
+                          <div className="flex-1 min-w-0">
+                            <b className="block text-sm font-semibold truncate">{app.label}</b>
+                            <small className="block text-xs text-[var(--muted)] truncate font-mono">
+                              {app.packageName}
+                            </small>
+                          </div>
+                          {cur && <Check className="w-5 h-5 text-[var(--blue)]" />}
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+              </>
+            )}
+            <button
+              onClick={() => setPickerSlot(null)}
+              className="mt-2 py-3 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm font-medium"
+            >
+              Отмена
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};

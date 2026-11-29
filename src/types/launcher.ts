@@ -1,0 +1,288 @@
+export type ThemeMode = 'dark' | 'light' | 'auto';
+export type FontSizeIdx = 0 | 1 | 2 | 3;
+export type FontFamilyKey = 'oswald' | 'google' | 'noto';
+export type TimeFormatMode = 'auto' | '24' | '12';
+export type TempUnit = 'c' | 'f';
+export type BuiltinAppId = 'map' | 'phone' | 'tel' | 'trip' | 'media' | 'wx' | 'set' | 'apps';
+export type AppId = BuiltinAppId | `pkg:${string}`;
+
+export type WidgetKind = 'speed' | 'rpm' | 'trip' | 'car' | 'eco' | 'weather' | 'music' | 'compass' | 'tpms' | 'oil';
+export type ObdChartPidKey = 'oilp' | 'tmp' | 'rpm' | 'volt' | 'oil' | 'load' | 'map' | 'spd' | 'fuel' | 'iat';
+export type WidgetSkins = Record<WidgetKind, string>;
+
+export interface CityCoord {
+  n: string;
+  la: number;
+  lo: number;
+  s?: string;
+}
+
+export type StatusBarIconId =
+  | 'fuel'
+  | 'coolant'
+  | 'voltage'
+  | 'weather'
+  | 'maint'
+  | 'gsm'
+  | 'data'
+  | 'wifi'
+  | 'bt'
+  | 'gps'
+  | 'hotspot'
+  | 'alerts'
+  | 'wakelock'
+  | 'theme';
+
+export interface StatusBarConfig {
+  clk: number;
+  sc: number;
+  dt: number; // 0: Date+Day, 1: Day, 2: Date, 3: Hidden
+  wf: number; // 0: Always, 1: When on, 2: Hidden
+  bt: number;
+  md: number;
+  hs: number;
+  bl: number;
+  wc: number;
+  th: number;
+  wk: number; // WakeLock icon
+  iconOrder: StatusBarIconId[];
+  hiddenIcons: StatusBarIconId[];
+}
+
+export interface MaintenanceLogEntry {
+  id: string;
+  date: number;
+  odo: number;
+  title: string;
+  note: string;
+}
+
+export interface MaintenanceConfig {
+  odo: number;
+  oilAt: number;
+  toAt: number;
+  tire: 0 | 1; // 1: winter, 0: summer
+  tireAt: number;
+  tireTs?: number;
+  oi: number;
+  si: number;
+  history: MaintenanceLogEntry[];
+}
+
+export interface CustomPidDef {
+  id: string;
+  name: string;
+  header: string; // e.g. '7E0' or ''
+  cmd: string;    // e.g. '221001' or '010C'
+  formula: string; // e.g. '(A*256+B)/4' or 'A-40'
+  unit: string;
+  decimals: number;
+  max: number;
+  enabled: boolean;
+}
+
+export type TpmsUnit = 'bar' | 'psi' | 'kpa';
+export type TpmsObdProfile = 'auto' | 'toyota' | 'hyundai' | 'custom';
+
+export interface TpmsWheelPid {
+  header: string;
+  cmd: string;
+  formula: string;
+}
+
+export interface TpmsConfig {
+  unit: TpmsUnit;
+  minBar: number;
+  maxBar: number;
+  obdProfile: TpmsObdProfile;
+  wheelPids: [TpmsWheelPid, TpmsWheelPid, TpmsWheelPid, TpmsWheelPid];
+}
+
+export interface TpmsManualData {
+  values: [number | null, number | null, number | null, number | null];
+  updatedAt: number | null;
+}
+
+export type MapShortcutIcon = 'home' | 'work' | 'wash' | 'fuel' | 'pin';
+
+export interface MapShortcut {
+  id: string;
+  label: string;
+  icon: MapShortcutIcon;
+  placeName?: string;
+  address?: string;
+  lat: number | null;
+  lng: number | null;
+  searchQuery?: string;
+}
+
+export type MapProviderMode = 'auto' | 'google' | 'leaflet' | 'offline';
+export type MapColorMode = 'auto' | 'dark' | 'light';
+export type QuickMapAppTarget = 'google' | 'waze' | 'yandex' | '2gis';
+export type OsmTileSource = 'openfreemap' | 'carto' | 'osm' | 'custom';
+
+export interface OfflineMapFileMeta {
+  name: string;
+  size: number;
+  tileType: 'mvt' | 'raster';
+  minZoom: number;
+  maxZoom: number;
+  centerLat: number;
+  centerLon: number;
+  bounds: [number, number, number, number];
+  vectorLayers: string[];
+  updatedAt: number;
+}
+
+export interface MapSettingsConfig {
+  provider: MapProviderMode;
+  colorMode?: MapColorMode;
+  view3D?: boolean;
+  openFreeMapMigrated?: boolean;
+  quickMapApp: QuickMapAppTarget;
+  apiKey: string;
+  trafficDefault: boolean;
+  followCarDefault: boolean;
+  osmTileSource: OsmTileSource;
+  osmCustomTileUrl: string;
+  osmTileApiKey: string;
+  osmOrsApiKey: string;
+  offlinePreferEvenOnline: boolean;
+  offlineFile: OfflineMapFileMeta | null;
+}
+
+export interface Prefs {
+  theme: ThemeMode;
+  acc: number;
+  bri: number;
+  abri: boolean;
+  name: string;
+  fs: FontSizeIdx;
+  ff: FontFamilyKey;
+  drv: number; // 0 | 1
+  drvT: 20 | 30 | 40;
+  dock: (AppId | null)[];
+  tf: TimeFormatMode;
+  st: StatusBarConfig;
+  m: MaintenanceConfig;
+  obd: { id: string; name: string } | null;
+  wxOn: boolean;
+  wu: TempUnit;
+  wc: CityCoord | null;
+  wa: CityCoord | null;
+  wd: { w: WidgetKind; s: WidgetSkins; chartPid?: ObdChartPidKey };
+  wakeLock: boolean;
+  tankLiters: number;
+  fuelPrice: number;
+  customPids: CustomPidDef[];
+  tpmsManual: TpmsManualData;
+  tpms: TpmsConfig;
+  mapShortcuts: MapShortcut[];
+  map: MapSettingsConfig;
+  androidAppCache?: Record<string, { label: string; icon?: string }>;
+}
+
+export interface WeatherHour {
+  ts: number;
+  h: number;
+  t: number;
+  c: number;
+  day: boolean;
+}
+
+export interface WeatherDay {
+  d: string;
+  lo: number;
+  hi: number;
+  c: number;
+  sr?: number;
+  ss?: number;
+}
+
+export interface WeatherData {
+  city: string;
+  la: number;
+  lo: number;
+  off: number;
+  at: number;
+  cur: {
+    t: number;
+    fl: number;
+    h: number;
+    w: number;
+    c: number;
+    day: boolean;
+  };
+  hours: WeatherHour[];
+  days: WeatherDay[];
+}
+
+export interface AlertItem {
+  sev: 'bad' | 'warn' | 'ok' | 'info';
+  ic: string;
+  t: string;
+  s: string;
+  src?: 'sv' | 'tr' | 'obd' | 'wx';
+  k?: string;
+}
+
+export interface AudioTrack {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  url: string;
+  art?: string;
+  duration?: number;
+}
+
+export interface TripState {
+  distanceKm: number;
+  durationSec: number;
+  idleSec: number;
+  maxSpeed: number;
+  fuelUsedL: number;
+  startedAt: number;
+}
+
+export interface ObdLogEntry {
+  t: number;
+  k: 'tx' | 'rx' | 'err' | 'mark';
+  s: 'app' | 'poll';
+  m: string;
+}
+
+export interface ObdStateSnapshot {
+  tx: boolean;
+  busy: boolean;
+  want: boolean;
+  demo: boolean;
+  st: 'idle' | 'busy' | 'ok' | 'err';
+  msg: string;
+  step: number;
+  name: string;
+  vin: string;
+  warn?: boolean;
+  can: boolean | null;
+  sup: Record<string, 1> | null;
+  v: Record<string, number | null>;
+  ts: Record<string, number>;
+  h: Record<string, number[]>;
+  mm: Record<string, { min: number; max: number }>;
+  nr: Record<string, number>;
+  last: number;
+  okAt: number;
+  log: ObdLogEntry[];
+  showPoll: boolean;
+  n: { tx: number; ok: number; to: number; lost: number; rc: number };
+  dtc: { st: string[]; pe: string[]; pm: string[]; at: number } | null;
+  dtcBusy: boolean;
+  mil: { on: boolean; n: number } | null;
+  rdy: { dz: boolean; items: { n: string; rdy: boolean }[] } | null;
+  ff: { none?: boolean; code?: string; vals?: [string, string][] } | null;
+  ffBusy: boolean;
+  clr: boolean;
+  obdOdo: boolean;
+  tpmsSupported: boolean | null;
+  tpmsSource: string;
+}
