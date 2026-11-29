@@ -13,6 +13,11 @@ import type {
   TripState,
   WidgetKind,
 } from '../types/launcher';
+import {
+  createDefaultTireConfig,
+  normalizeCustomMaintenanceItems,
+  normalizeTireConfig,
+} from './maintenance';
 
 export const DEFAULT_STATUS_BAR_ICON_ORDER: StatusBarIconId[] = [
   'fuel',
@@ -190,7 +195,7 @@ export function createDefaultTpmsConfig(): TpmsConfig {
   };
 }
 
-export const DOCK_DEFAULT: (AppId | null)[] = ['map', 'apps', 'tel', 'set', null];
+export const DOCK_DEFAULT: (AppId | null)[] = ['map', 'apps', 'tel', 'media', null];
 
 export const DEFAULT_MAP_SHORTCUTS: MapShortcut[] = [
   { id: 'home', label: 'Домой', icon: 'home', lat: null, lng: null },
@@ -238,7 +243,10 @@ export function normalizeDock(arr?: (AppId | null)[]): (AppId | null)[] {
   const seen = new Set<AppId>();
   const raw = Array.isArray(arr) ? arr : DOCK_DEFAULT;
   const cleaned: (AppId | null)[] = raw.map((k) => {
-    const valid = typeof k === 'string' && (isBuiltinAppId(k) || (k.startsWith('pkg:') && k.length > 4));
+    const valid =
+      typeof k === 'string' &&
+      k !== 'set' &&
+      (isBuiltinAppId(k) || (k.startsWith('pkg:') && k.length > 4));
     if (k && valid && !seen.has(k)) {
       seen.add(k);
       return k;
@@ -261,7 +269,7 @@ export function createDefaultPrefs(): Prefs {
     bri: 100,
     abri: false,
     name: '',
-    fs: 1,
+    fs: 0,
     ff: 'oswald',
     drv: 1,
     drvT: 20,
@@ -276,6 +284,9 @@ export function createDefaultPrefs(): Prefs {
       tireAt: 0,
       oi: 10000,
       si: 10000,
+      tireConfig: createDefaultTireConfig(),
+      customItems: [],
+      showNearestOnHome: true,
       history: [],
     },
     obd: null,
@@ -335,7 +346,15 @@ export function loadPrefs(): Prefs {
       ...def,
       ...parsed,
       st: normalizeStatusBarConfig(parsed.st),
-      m: { ...def.m, ...(parsed.m || {}), history: Array.isArray(parsed.m?.history) ? parsed.m.history : [] },
+      m: {
+        ...def.m,
+        ...(parsed.m || {}),
+        tireConfig: normalizeTireConfig(parsed.m?.tireConfig),
+        customItems: normalizeCustomMaintenanceItems(parsed.m?.customItems),
+        showNearestOnHome:
+          parsed.m?.showNearestOnHome !== undefined ? Boolean(parsed.m.showNearestOnHome) : true,
+        history: Array.isArray(parsed.m?.history) ? parsed.m.history : [],
+      },
       wd: {
         w: WIDGET_CATALOG[parsed.wd?.w as WidgetKind] ? parsed.wd.w : def.wd.w,
         chartPid: normalizeObdChartPid(parsed.wd?.chartPid),
@@ -421,7 +440,7 @@ export function loadPrefs(): Prefs {
     merged.acc = ACCENTS[merged.acc] ? merged.acc | 0 : 0;
     merged.bri = Math.min(100, Math.max(30, Number(merged.bri) || 100));
     merged.name = String(merged.name || '').slice(0, 24);
-    merged.fs = [0, 1, 2, 3].includes(merged.fs) ? merged.fs : 1;
+    merged.fs = [0, 1, 2, 3].includes(merged.fs) ? merged.fs : 0;
     if (!FONTS[merged.ff]) merged.ff = 'oswald';
     merged.dock = normalizeDock(merged.dock);
     merged.drv = merged.drv ? 1 : 0;

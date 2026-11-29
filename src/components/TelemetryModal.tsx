@@ -211,10 +211,10 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Телеметрия и OBD-II"
-        className="anim-modal w-full max-w-5xl h-[90vh] rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col overflow-hidden"
+        className="anim-modal w-full max-w-5xl h-[92dvh] max-h-full rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--bd)]">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--bd)] shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <Activity className="w-6 h-6 text-[var(--blue)] shrink-0" />
             <div className="min-w-0">

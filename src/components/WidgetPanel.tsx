@@ -2145,7 +2145,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
     const gradId = `obd-chart-grad-${chartPid}`;
 
     const chartBox = (
-      <div className="relative flex-1 min-h-[108px] rounded-2xl bg-[var(--panel2)] px-2.5 py-2 flex flex-col overflow-hidden">
+      <div className="relative flex-1 min-h-[60px] min-w-0 rounded-2xl bg-[var(--panel2)] px-2.5 py-1.5 flex flex-col overflow-hidden">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full h-full block" role="img" aria-label={`График: ${meta.title}`}>
           <defs>
             <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -2264,107 +2264,118 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
         : `${displaySeries.length}/60 точек`;
 
     return (
-      <div className="flex-1 min-h-0 flex flex-col gap-2">
+      <div className="flex-1 min-h-0 min-w-0 flex flex-col gap-1.5">
         {renderHeader(
           meta.title,
           <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-md ${statusBadge.cls}`}>{statusBadge.text}</span>
         )}
 
-        {/* Quick OBD-II parameter selector */}
-        <div
-          className="flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0"
-          role="tablist"
-          aria-label="Параметр OBD-II"
-        >
-          {PARAM_TABS.filter((tab) => OBD_CHART_PID_KEYS.includes(tab.id)).map((tab) => {
-            const active = tab.id === chartPid;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onSelectChartPid?.(tab.id)}
-                className={`px-2.5 py-1 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                  active
-                    ? 'bg-[var(--blue)] text-[var(--onb)]'
-                    : 'bg-[var(--panel2)] text-[var(--muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Hero reading row */}
-        <div className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-2xl bg-[var(--panel2)] shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span
-              className="grid place-items-center w-9 h-9 rounded-xl shrink-0"
-              style={{ backgroundColor: 'var(--track)', color: strokeColor }}
-            >
-              {meta.icon}
-            </span>
-            <div className="flex items-baseline gap-1.5 min-w-0">
-              <b
-                className="text-3xl sm:text-4xl font-semibold tabular-nums leading-none"
-                style={{ color: hasData ? undefined : 'var(--muted)' }}
-              >
-                {displayValue}
-              </b>
-              <span className="text-sm text-[var(--muted)] font-medium">{meta.unit}</span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenTelemetry}
-            className="text-right shrink-0 hover:opacity-80 transition"
-            title="Открыть полную телеметрию OBD-II"
+        {/* Two-column body: Left vertical parameter list + Right reading & chart */}
+        <div className="flex-1 min-h-0 min-w-0 flex gap-2">
+          {/* Left vertical OBD-II parameter selector */}
+          <div
+            className="w-[4.65rem] sm:w-[4.85rem] shrink-0 min-h-0 overflow-y-auto no-scrollbar flex flex-col gap-1.5"
+            role="tablist"
+            aria-orientation="vertical"
+            aria-label="Параметр OBD-II"
           >
-            <span className="block text-[0.6875rem] text-[var(--muted)]">
-              {obd.demo ? 'Демо OBD-II' : isConnected ? 'OBD-II live' : 'Нет связи'}
-            </span>
-            <b className="text-xs font-medium text-[var(--text)] tabular-nums">{secondaryContext}</b>
-          </button>
-        </div>
+            {PARAM_TABS.filter((tab) => OBD_CHART_PID_KEYS.includes(tab.id)).map((tab) => {
+              const active = tab.id === chartPid;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => onSelectChartPid?.(tab.id)}
+                  className={`w-full min-h-[2.35rem] px-2 py-2.5 rounded-xl text-[0.6875rem] sm:text-[0.72rem] font-medium text-left flex items-center shrink-0 transition-colors ${
+                    active
+                      ? 'bg-[var(--blue)] text-[var(--onb)]'
+                      : 'bg-[var(--panel2)] text-[var(--muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <span className="truncate">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
 
-        {/* Optional horizontal gauge bar for 'gauge' skin */}
-        {skin === 'gauge' && (
-          <div className="px-3 py-2 rounded-xl bg-[var(--panel2)] space-y-1 shrink-0">
-            <div className="relative h-2.5 rounded-full bg-[var(--track)] overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all duration-150"
-                style={{ width: `${gaugePct.toFixed(1)}%`, backgroundColor: strokeColor }}
-              />
+          {/* Right column: Hero reading, optional gauge bar, chart & stats */}
+          <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-1.5">
+            {/* Hero reading row */}
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl bg-[var(--panel2)] shrink-0 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="grid place-items-center w-8 h-8 rounded-xl shrink-0"
+                  style={{ backgroundColor: 'var(--track)', color: strokeColor }}
+                >
+                  {meta.icon}
+                </span>
+                <div className="flex items-baseline gap-1.5 min-w-0">
+                  <b
+                    className="text-2xl sm:text-3xl font-semibold tabular-nums leading-none"
+                    style={{ color: hasData ? undefined : 'var(--muted)' }}
+                  >
+                    {displayValue}
+                  </b>
+                  <span className="text-xs sm:text-sm text-[var(--muted)] font-medium truncate">{meta.unit}</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onOpenTelemetry}
+                className="text-right shrink-0 hover:opacity-80 transition"
+                title="Открыть полную телеметрию OBD-II"
+              >
+                <span className="block text-[0.65rem] text-[var(--muted)]">
+                  {obd.demo ? 'Демо OBD-II' : isConnected ? 'OBD-II live' : 'Нет связи'}
+                </span>
+                <b className="text-xs font-medium text-[var(--text)] tabular-nums">{secondaryContext}</b>
+              </button>
             </div>
-            <div className="flex justify-between text-[0.625rem] text-[var(--muted)] tabular-nums">
-              <span>{`${Math.round(minY)} ${meta.unit}`}</span>
-              <span>{meta.normHint}</span>
-              <span>{`${Math.round(maxY)} ${meta.unit}`}</span>
+
+            {/* Optional horizontal gauge bar for 'gauge' skin */}
+            {skin === 'gauge' && (
+              <div className="px-3 py-1.5 rounded-xl bg-[var(--panel2)] space-y-1 shrink-0">
+                <div className="relative h-2 rounded-full bg-[var(--track)] overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-150"
+                    style={{ width: `${gaugePct.toFixed(1)}%`, backgroundColor: strokeColor }}
+                  />
+                </div>
+                <div className="flex justify-between text-[0.625rem] text-[var(--muted)] tabular-nums">
+                  <span>{`${Math.round(minY)} ${meta.unit}`}</span>
+                  <span>{meta.normHint}</span>
+                  <span>{`${Math.round(maxY)} ${meta.unit}`}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Real-time chart */}
+            {chartBox}
+
+            {/* Bottom stats strip */}
+            <div className="grid grid-cols-3 gap-1.5 shrink-0">
+              <div className="px-2.5 py-1 rounded-xl bg-[var(--panel2)] min-w-0">
+                <small className="block text-[0.65rem] text-[var(--muted)] truncate">Минимум</small>
+                <b className="text-xs sm:text-sm font-medium tabular-nums truncate block">
+                  {minDisp !== '—' ? `${minDisp} ${meta.unit}` : '—'}
+                </b>
+              </div>
+              <div className="px-2.5 py-1 rounded-xl bg-[var(--panel2)] min-w-0">
+                <small className="block text-[0.65rem] text-[var(--muted)] truncate">Максимум</small>
+                <b className="text-xs sm:text-sm font-medium tabular-nums truncate block">
+                  {maxDisp !== '—' ? `${maxDisp} ${meta.unit}` : '—'}
+                </b>
+              </div>
+              <div className="px-2.5 py-1 rounded-xl bg-[var(--panel2)] min-w-0">
+                <small className="block text-[0.65rem] text-[var(--muted)] truncate">{oilTempStr ? 'Т° масла' : 'Среднее'}</small>
+                <b className="text-xs sm:text-sm font-medium tabular-nums truncate block">
+                  {oilTempStr || (avgDisp !== '—' ? `${avgDisp} ${meta.unit}` : `${displaySeries.length} / 60`)}
+                </b>
+              </div>
             </div>
-          </div>
-        )}
-
-        {/* Real-time chart */}
-        {chartBox}
-
-        {/* Bottom stats strip */}
-        <div className="grid grid-cols-3 gap-2 shrink-0">
-          <div className="px-3 py-1.5 rounded-xl bg-[var(--panel2)]">
-            <small className="block text-[0.6875rem] text-[var(--muted)]">Минимум</small>
-            <b className="text-sm font-medium tabular-nums">{minDisp !== '—' ? `${minDisp} ${meta.unit}` : '—'}</b>
-          </div>
-          <div className="px-3 py-1.5 rounded-xl bg-[var(--panel2)]">
-            <small className="block text-[0.6875rem] text-[var(--muted)]">Максимум</small>
-            <b className="text-sm font-medium tabular-nums">{maxDisp !== '—' ? `${maxDisp} ${meta.unit}` : '—'}</b>
-          </div>
-          <div className="px-3 py-1.5 rounded-xl bg-[var(--panel2)]">
-            <small className="block text-[0.6875rem] text-[var(--muted)]">{oilTempStr ? 'Т° масла' : 'Среднее'}</small>
-            <b className="text-sm font-medium tabular-nums">
-              {oilTempStr || (avgDisp !== '—' ? `${avgDisp} ${meta.unit}` : `${displaySeries.length} / 60`)}
-            </b>
           </div>
         </div>
       </div>
@@ -2390,7 +2401,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
   return (
     <>
       <section
-        className="cockpit-panel-widget panel-surface anim-slide-up anim-delay-1 flex-1 min-h-[290px] flex flex-col px-4 pt-3.5 pb-3.5 relative overflow-hidden"
+        className="cockpit-panel-widget panel-surface anim-slide-up anim-delay-1 flex-1 min-h-[290px] min-w-0 flex flex-col px-4 pt-3.5 pb-3.5 relative overflow-hidden"
         aria-label="Виджет приборной панели"
       >
         {/* Top-center 3-dot menu trigger matching original launcher */}
@@ -2448,7 +2459,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
 
       {pickerMode && (
         <div
-          className="anim-backdrop fixed inset-0 z-50 bg-black/55 backdrop-blur-sm grid place-items-center p-4"
+          className="anim-backdrop fixed inset-0 z-50 bg-black/55 backdrop-blur-sm grid place-items-center p-2.5 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPickerMode(null);
           }}
@@ -2457,82 +2468,86 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={pickerMode === 'skin' ? `Вид виджета «${WIDGET_CATALOG[kind].n}»` : 'Выберите виджет'}
-            className="anim-modal w-full max-w-3xl max-h-[92vh] overflow-y-auto no-scrollbar p-6 rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col gap-4 text-center"
+            className={`anim-modal w-full ${
+              pickerMode === 'widget' ? 'max-w-4xl' : 'max-w-3xl'
+            } max-h-full p-4 sm:p-5 rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col gap-2.5 sm:gap-3 text-center overflow-hidden`}
           >
-            <div>
-              <h4 className="text-xl font-semibold">
+            <div className="shrink-0">
+              <h4 className="text-lg sm:text-xl font-semibold leading-tight">
                 {pickerMode === 'skin' ? `Вид виджета «${WIDGET_CATALOG[kind].n}»` : 'Выберите виджет'}
               </h4>
-              <p className="text-sm text-[var(--muted)] mt-1">
+              <p className="text-xs sm:text-sm text-[var(--muted)] mt-0.5">
                 {pickerMode === 'skin'
                   ? 'Выберите оформление виджета'
                   : 'Нажмите на виджет, которым нужно заменить текущий'}
               </p>
             </div>
 
-            <div
-              className={`grid gap-3 ${
-                pickerMode === 'widget' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-3'
-              }`}
-            >
-              {pickerMode === 'skin'
-                ? WIDGET_CATALOG[kind].s.map(([skId, skName]) => {
-                    const active = pendingSelection === skId;
-                    return (
-                      <button
-                        key={skId}
-                        type="button"
-                        onClick={() => setPendingSelection(skId)}
-                        className={`flex flex-col gap-2 h-36 p-3.5 text-left rounded-2xl bg-[var(--panel2)] border-2 transition ${
-                          active ? 'border-[var(--blue)]' : 'border-transparent hover:border-[var(--bd)]'
-                        }`}
-                      >
-                        <div className="flex-1 min-h-0 w-full grid place-items-center">
-                          {renderPreviewSvg(`${kind}.${skId}`)}
-                        </div>
-                        <div className="flex items-center justify-between gap-1">
-                          <b className="text-sm font-medium text-[var(--chipt)] truncate">{skName}</b>
-                          {active && <Check className="w-4 h-4 text-[var(--blue)] shrink-0" />}
-                        </div>
-                      </button>
-                    );
-                  })
-                : WIDGET_ORDER.map((wk) => {
-                    const wkSkin = prefs.wd.s[wk] || WIDGET_CATALOG[wk].s[0][0];
-                    const active = pendingSelection === wk;
-                    return (
-                      <button
-                        key={wk}
-                        type="button"
-                        onClick={() => setPendingSelection(wk)}
-                        className={`flex flex-col gap-2 h-36 p-3.5 text-left rounded-2xl bg-[var(--panel2)] border-2 transition ${
-                          active ? 'border-[var(--blue)]' : 'border-transparent hover:border-[var(--bd)]'
-                        }`}
-                      >
-                        <div className="flex-1 min-h-0 w-full grid place-items-center">
-                          {renderPreviewSvg(`${wk}.${wkSkin}`)}
-                        </div>
-                        <div className="flex items-center justify-between gap-1">
-                          <b className="text-sm font-medium text-[var(--chipt)] truncate">{WIDGET_CATALOG[wk].n}</b>
-                          {active && <Check className="w-4 h-4 text-[var(--blue)] shrink-0" />}
-                        </div>
-                      </button>
-                    );
-                  })}
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
+              <div
+                className={`grid gap-2 sm:gap-2.5 ${
+                  pickerMode === 'widget' ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-3'
+                }`}
+              >
+                {pickerMode === 'skin'
+                  ? WIDGET_CATALOG[kind].s.map(([skId, skName]) => {
+                      const active = pendingSelection === skId;
+                      return (
+                        <button
+                          key={skId}
+                          type="button"
+                          onClick={() => setPendingSelection(skId)}
+                          className={`flex flex-col gap-1.5 h-28 sm:h-32 p-2.5 sm:p-3 text-left rounded-2xl bg-[var(--panel2)] border-2 transition ${
+                            active ? 'border-[var(--blue)]' : 'border-transparent hover:border-[var(--bd)]'
+                          }`}
+                        >
+                          <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+                            {renderPreviewSvg(`${kind}.${skId}`)}
+                          </div>
+                          <div className="flex items-center justify-between gap-1 shrink-0">
+                            <b className="text-xs sm:text-sm font-medium text-[var(--chipt)] truncate">{skName}</b>
+                            {active && <Check className="w-4 h-4 text-[var(--blue)] shrink-0" />}
+                          </div>
+                        </button>
+                      );
+                    })
+                  : WIDGET_ORDER.map((wk) => {
+                      const wkSkin = prefs.wd.s[wk] || WIDGET_CATALOG[wk].s[0][0];
+                      const active = pendingSelection === wk;
+                      return (
+                        <button
+                          key={wk}
+                          type="button"
+                          onClick={() => setPendingSelection(wk)}
+                          className={`flex flex-col gap-1.5 h-24 sm:h-[clamp(6.5rem,24dvh,8.5rem)] p-2.5 sm:p-3 text-left rounded-2xl bg-[var(--panel2)] border-2 transition ${
+                            active ? 'border-[var(--blue)]' : 'border-transparent hover:border-[var(--bd)]'
+                          }`}
+                        >
+                          <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+                            {renderPreviewSvg(`${wk}.${wkSkin}`)}
+                          </div>
+                          <div className="flex items-center justify-between gap-1 shrink-0">
+                            <b className="text-xs sm:text-sm font-medium text-[var(--chipt)] truncate">{WIDGET_CATALOG[wk].n}</b>
+                            {active && <Check className="w-4 h-4 text-[var(--blue)] shrink-0" />}
+                          </div>
+                        </button>
+                      );
+                    })}
+              </div>
             </div>
 
-            <div className="flex items-center justify-center gap-3 mt-1">
+            <div className="flex items-center justify-center gap-3 shrink-0 pt-0.5">
               <button
                 type="button"
                 onClick={() => setPickerMode(null)}
-                className="px-6 py-3 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] text-sm font-medium"
+                className="px-6 py-2.5 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] text-sm font-medium"
               >
                 Отмена
               </button>
               <button
                 type="button"
                 onClick={confirmPicker}
-                className="min-w-[14rem] px-6 py-3 rounded-2xl bg-[var(--blue)] text-[var(--onb)] text-base font-semibold"
+                className="min-w-[12rem] sm:min-w-[14rem] px-6 py-2.5 rounded-2xl bg-[var(--blue)] text-[var(--onb)] text-sm sm:text-base font-semibold"
               >
                 OK
               </button>

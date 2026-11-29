@@ -52,7 +52,7 @@ html.vt *, html.vt *::before, html.vt *::after { transition: none !important; }
   --chipont: color-mix(in srgb, var(--blue) 50%, #fff);
   --warm: #ff6262;
   --r: 1.25rem;
-  --fs: 1;
+  --fs: 0.85;
   --ff: 'Oswald', 'DM Sans', system-ui, sans-serif;
 }
 
@@ -131,12 +131,13 @@ body {
     padding-right: 0.875rem;
   }
   .cockpit-grid {
-    grid-template-columns: 44fr 56fr;
+    grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
     grid-template-rows: minmax(0, 1fr) auto;
   }
   .cockpit-panel-widget,
   .cockpit-panel-map {
     min-height: 0;
+    min-width: 0;
   }
   .cockpit-map-expanded {
     grid-column: span 2 / span 2;

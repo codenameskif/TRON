@@ -252,7 +252,11 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
             onPointerDown={(e) => {
               e.preventDefault();
               volDraggingRef.current = true;
-              e.currentTarget.setPointerCapture(e.pointerId);
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // ignore if unsupported by WebView
+              }
               updateVolumeFromPointer(e.clientY);
             }}
             onPointerMove={(e) => {
@@ -261,26 +265,43 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
             }}
             onPointerUp={(e) => {
               volDraggingRef.current = false;
-              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                e.currentTarget.releasePointerCapture(e.pointerId);
+              try {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                }
+              } catch {
+                // ignore
               }
             }}
             onPointerCancel={() => {
               volDraggingRef.current = false;
             }}
-            className="relative w-14 sm:w-16 h-[clamp(14rem,52vh,25rem)] rounded-full bg-[#141720]/90 border border-white/10 shadow-[0_10px_30px_rgba(0,0,0,0.55)] overflow-hidden cursor-pointer touch-none select-none flex flex-col items-center justify-start pt-3.5 sm:pt-4"
+            className="relative w-14 sm:w-16 h-[clamp(14rem,52vh,25rem)] rounded-full overflow-hidden cursor-pointer touch-none select-none flex flex-col items-center justify-start pt-3.5 sm:pt-4"
+            style={{
+              backgroundColor: 'rgba(20, 23, 32, 0.92)',
+              border: '1px solid rgba(255, 255, 255, 0.16)',
+              boxShadow: '0 10px 30px rgba(0, 0, 0, 0.55)',
+            }}
           >
-            {/* Bottom-up Volume Fill */}
+            {/* Bottom-up Volume Fill (pure CSS without color-mix for full Android WebView compatibility) */}
             <div
               className="absolute left-0 right-0 bottom-0 pointer-events-none transition-[height] duration-75"
               style={{
                 height: `${displayVol}%`,
-                background:
+                backgroundColor: displayVol === 0 ? 'transparent' : 'var(--blue)',
+                backgroundImage:
                   displayVol === 0
-                    ? 'transparent'
-                    : 'linear-gradient(to top, color-mix(in srgb, var(--blue) 68%, #5ac8ff), var(--blue))',
+                    ? 'none'
+                    : 'linear-gradient(to top, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.26))',
               }}
-            />
+            >
+              {displayVol > 0 && (
+                <span
+                  className="block w-full h-[3px]"
+                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.7)' }}
+                />
+              )}
+            </div>
 
             {/* Top Speaker Icon (tap to mute/unmute) */}
             <button
@@ -378,7 +399,7 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
               type="button"
               onClick={music.onTogglePlay}
               aria-label={music.playing ? 'Пауза' : 'Играть'}
-              className="w-16 h-14 sm:w-20 sm:h-15 grid place-items-center rounded-2xl bg-[var(--blue)] text-[var(--onb)] shadow-[0_4px_20px_color-mix(in_srgb,var(--blue)_45%,transparent)] hover:brightness-110 active:scale-95 transition"
+              className="w-16 h-14 sm:w-20 sm:h-15 grid place-items-center rounded-2xl bg-[var(--blue)] text-[var(--onb)] shadow-[0_4px_20px_rgba(46,123,255,0.42)] hover:brightness-110 active:scale-95 transition"
             >
               {music.playing ? (
                 <Pause className="w-7 h-7 sm:w-8 sm:h-8 fill-current" />

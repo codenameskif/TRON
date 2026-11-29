@@ -5,18 +5,21 @@ import {
   Gauge,
   RefreshCw,
   RotateCcw,
+  Settings,
   Wrench,
   X,
 } from 'lucide-react';
 import type { AlertItem, Prefs, TripState, WeatherData } from '../types/launcher';
 import { fmtDeg, fmtDuration, fmtHour, fmtKm, fmtWind } from '../utils/format';
+import { evaluateCustomMaintenanceItem } from '../utils/maintenance';
 import { formatWeatherUpdated, getTireInfo, getWeatherView, getWeatherWarnings, weatherCodeToInfo } from '../utils/weather';
+import { MaintenanceIcon } from './MaintenanceIcon';
 import { AlertMessageIcon } from './NotificationTicker';
 import { NumericInput } from './NumericInput';
 import { SegmentedSwitch } from './SegmentedSwitch';
 import { WxIcon } from './WxIcon';
 
-export type ActiveDialogKind = null | 'wx' | 'alerts' | 'oil' | 'svc' | 'tire' | 'trip';
+export type ActiveDialogKind = null | 'wx' | 'alerts' | 'oil' | 'svc' | 'tire' | 'trip' | `custom:${string}`;
 
 interface DialogsProps {
   dialog: ActiveDialogKind;
@@ -32,6 +35,7 @@ interface DialogsProps {
   onResetTrip: () => void;
   onOpenTelemetryDtc: () => void;
   onOpenTpms: () => void;
+  onOpenMaintSettings?: () => void;
   onSelectDialog: (d: ActiveDialogKind) => void;
   onToast: (msg: string, opts?: { sev?: 'bad' | 'warn' | 'ok' | 'info' }) => void;
 }
@@ -50,6 +54,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
   onResetTrip,
   onOpenTelemetryDtc,
   onOpenTpms,
+  onOpenMaintSettings,
   onSelectDialog,
   onToast,
 }) => {
@@ -67,7 +72,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`anim-modal w-full ${wide ? 'max-w-xl' : 'max-w-lg'} max-h-[92vh] overflow-y-auto no-scrollbar rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl ${
+        className={`anim-modal w-full ${wide ? 'max-w-xl' : 'max-w-lg'} max-h-full overflow-y-auto no-scrollbar rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl ${
           compact ? 'px-5 py-4 space-y-2.5' : 'p-5 space-y-4'
         }`}
       >
@@ -209,8 +214,11 @@ export const Dialogs: React.FC<DialogsProps> = ({
               onClick={() => {
                 if (a.src === 'wx') onSelectDialog('wx');
                 else if (a.src === 'tr') onSelectDialog('tire');
-                else if (a.src === 'sv') onSelectDialog(a.k === 'svc' ? 'svc' : 'oil');
-                else if (a.src === 'obd') {
+                else if (a.src === 'sv') {
+                  if (a.k === 'svc') onSelectDialog('svc');
+                  else if (a.k && a.k.startsWith('custom:')) onSelectDialog(a.k as ActiveDialogKind);
+                  else onSelectDialog('oil');
+                } else if (a.src === 'obd') {
                   onClose();
                   if (a.k === 'tpms') onOpenTpms();
                   else onOpenTelemetryDtc();
@@ -315,11 +323,17 @@ export const Dialogs: React.FC<DialogsProps> = ({
     return wrap(
       'Сезонная замена шин',
       <div className="space-y-4">
-        <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-1">
-          <b className="text-base block">Сейчас: {info.label} резина</b>
+        <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <b className="text-base block">Сейчас: {info.label} резина</b>
+            <span className="text-xs font-medium text-[var(--muted)] tabular-nums shrink-0">
+              {info.dueText} · до {info.nextDateText}
+            </span>
+          </div>
           <span className="text-xs text-[var(--muted)] block">{info.meta}</span>
+          <span className="text-xs text-[var(--muted)] block">{info.ruleLabel}</span>
           <p
-            className={`text-sm mt-2 ${
+            className={`text-sm pt-1 ${
               info.lvl === 'bad' ? 'text-[#ff5a5f]' : info.lvl === 'warn' ? 'text-[#f5b82e]' : 'text-[#35d66b]'
             }`}
           >
@@ -345,17 +359,139 @@ export const Dialogs: React.FC<DialogsProps> = ({
           ]}
         />
 
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            onOpenTpms();
-          }}
-          className="w-full py-3 px-4 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] hover:border-[var(--blue)] text-sm font-medium flex items-center justify-center gap-2 transition-colors"
-        >
-          <Disc className="w-4 h-4 text-[var(--blue)]" />
-          Открыть монитор давления (TPMS)
-        </button>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenTpms();
+            }}
+            className="w-full py-3 px-4 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] hover:border-[var(--blue)] text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+          >
+            <Disc className="w-4 h-4 text-[var(--blue)]" />
+            Давление (TPMS)
+          </button>
+          {onOpenMaintSettings && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenMaintSettings();
+              }}
+              className="w-full py-3 px-4 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] hover:border-[var(--blue)] text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+            >
+              <Settings className="w-4 h-4 text-[var(--blue)]" />
+              Закон / даты шин
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (dialog.startsWith('custom:')) {
+    const itemId = dialog.slice(7);
+    const item = (prefs.m.customItems || []).find((x) => x.id === itemId);
+    if (!item) {
+      return wrap(
+        'Обслуживание',
+        <div className="space-y-4">
+          <p className="text-sm text-[var(--muted)]">Пункт обслуживания не найден или был удалён.</p>
+          {onOpenMaintSettings && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenMaintSettings();
+              }}
+              className="w-full py-3 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold"
+            >
+              Открыть раздел «Обслуживание»
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    const ev = evaluateCustomMaintenanceItem(item, prefs.m.odo);
+    const color = ev.sev === 'bad' ? '#ff5a5f' : ev.sev === 'warn' ? '#f5b82e' : 'var(--blue)';
+
+    return wrap(
+      item.title,
+      <div className="space-y-4">
+        <div className="p-4 rounded-2xl bg-[var(--panel2)] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-[var(--field)] grid place-items-center shrink-0">
+              <MaintenanceIcon icon={item.icon} className="w-5 h-5" style={{ color }} />
+            </div>
+            <div className="min-w-0">
+              <span className="text-xs text-[var(--muted)] block truncate">{ev.subtitle}</span>
+              <b className="block text-2xl font-bold tabular-nums" style={{ color: ev.sev === 'bad' ? '#ff5a5f' : undefined }}>
+                {ev.dueText}
+              </b>
+            </div>
+          </div>
+          <span className="text-xs text-[var(--muted)] tabular-nums shrink-0">
+            Пробег: {fmtKm(prefs.m.odo)}
+          </span>
+        </div>
+
+        {(item.mode === 'time' || item.mode === 'both') && (
+          <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex items-center justify-between text-xs text-[var(--muted)]">
+            <span>Последнее выполнение</span>
+            <b className="text-[var(--text)] tabular-nums">
+              {item.lastDateTs ? new Date(item.lastDateTs).toLocaleDateString('ru-RU') : 'Не задана'}
+              {item.mode === 'both' && item.lastOdo !== undefined ? ` · ${fmtKm(item.lastOdo)}` : ''}
+            </b>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const nowTs = Date.now();
+              onUpdatePrefs((p) => ({
+                ...p,
+                m: {
+                  ...p.m,
+                  customItems: (p.m.customItems || []).map((ci) =>
+                    ci.id === item.id ? { ...ci, lastOdo: Math.round(p.m.odo), lastDateTs: nowTs } : ci
+                  ),
+                  history: [
+                    {
+                      id: `${nowTs}`,
+                      date: nowTs,
+                      odo: Math.round(p.m.odo),
+                      title: item.title,
+                      note: ev.subtitle,
+                    },
+                    ...p.m.history,
+                  ],
+                },
+              }));
+              onToast(`${item.title}: выполнено`, { sev: 'ok' });
+              onClose();
+            }}
+            className="py-3 px-4 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold"
+          >
+            Отметить выполненным
+          </button>
+
+          {onOpenMaintSettings && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenMaintSettings();
+              }}
+              className="py-3 px-4 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] hover:border-[var(--blue)] text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+            >
+              <Settings className="w-4 h-4 text-[var(--blue)]" />
+              Настроить в ТО
+            </button>
+          )}
+        </div>
       </div>
     );
   }

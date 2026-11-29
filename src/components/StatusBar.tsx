@@ -28,6 +28,7 @@ import {
 import type { AlertItem, Prefs, StatusBarIconId, WeatherData } from '../types/launcher';
 import { convTemp, fmtDeg, fmtTime, tempUnitLabel } from '../utils/format';
 import { DEFAULT_STATUS_BAR_ICON_ORDER } from '../utils/storage';
+import { evaluateCustomMaintenanceItem } from '../utils/maintenance';
 import { getTireInfo, getWeatherView, weatherCodeToInfo } from '../utils/weather';
 import { WxIcon } from './WxIcon';
 
@@ -145,10 +146,11 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   const oilLeft = Math.max(0, Math.round(prefs.m.oilAt + prefs.m.oi - prefs.m.odo));
   const svcLeft = Math.max(0, Math.round(prefs.m.toAt + prefs.m.si - prefs.m.odo));
   const tireInfo = getTireInfo(prefs.m, wx, prefs.wu);
+  const customSevs = (prefs.m.customItems || []).map((item) => evaluateCustomMaintenanceItem(item, prefs.m.odo).sev);
   const maintSev: 'bad' | 'warn' | 'ok' =
-    oilLeft === 0 || svcLeft === 0 || tireInfo.lvl === 'bad'
+    oilLeft === 0 || svcLeft === 0 || tireInfo.lvl === 'bad' || customSevs.includes('bad')
       ? 'bad'
-      : oilLeft < 1000 || svcLeft < 1000 || tireInfo.lvl === 'warn'
+      : oilLeft < 1000 || svcLeft < 1000 || tireInfo.lvl === 'warn' || customSevs.includes('warn')
       ? 'warn'
       : 'ok';
 

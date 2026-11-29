@@ -6,10 +6,13 @@ import {
   BookOpen,
   Car,
   CarBattery,
+  CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   CloudSun,
   Contrast,
+  Disc,
   Download,
   ExternalLink,
   Eye,
@@ -47,8 +50,12 @@ import {
 } from '../services/androidBridge';
 import type {
   CityCoord,
+  CustomMaintenanceItem,
   FontFamilyKey,
   FontSizeIdx,
+  MaintenanceIconId,
+  MaintenanceTimeUnit,
+  MaintenanceTrackMode,
   MapColorMode,
   MapProviderMode,
   OsmTileSource,
@@ -56,8 +63,19 @@ import type {
   StatusBarIconId,
   ThemeMode,
   TimeFormatMode,
+  TireCountryCode,
 } from '../types/launcher';
 import { QUICK_MAP_APPS, getQuickMapOption } from '../utils/externalMaps';
+import {
+  MAINTENANCE_PRESETS,
+  MONTHS_SHORT_RU,
+  TIRE_COUNTRY_RULES,
+  VALID_MAINT_ICONS,
+  daysInMonth,
+  evaluateCustomMaintenanceItem,
+  evaluateTireSchedule,
+  normalizeTireConfig,
+} from '../utils/maintenance';
 import {
   DEFAULT_OFFLINE_RASTER_URL,
   clearOfflinePmtiles,
@@ -77,11 +95,29 @@ import {
   normalizeStatusBarConfig,
 } from '../utils/storage';
 import { DEFAULT_CITY, searchCities } from '../utils/weather';
+import { MaintenanceIcon } from './MaintenanceIcon';
 import { getEnvGoogleMapsApiKey, isValidMapsApiKey } from './MapPanel';
 import { NumericInput } from './NumericInput';
 import { SegmentedSwitch } from './SegmentedSwitch';
 
 export type SettingsCategory = 'view' | 'bar' | 'wx' | 'maint' | 'safe' | 'apk';
+
+type MaintWizardStep = 'preset' | 'customTitle' | 'icon' | 'mode' | 'mileage' | 'time' | 'date';
+
+interface MaintWizardDraft {
+  editingId: string | null;
+  step: MaintWizardStep;
+  title: string;
+  icon: MaintenanceIconId;
+  mode: MaintenanceTrackMode;
+  intervalKm: number;
+  lastOdo: number;
+  intervalTime: number;
+  timeUnit: MaintenanceTimeUnit;
+  lastDay: number;
+  lastMonth: number;
+  lastYear: number;
+}
 
 const STATUS_ICON_META: Record<StatusBarIconId, { label: string; icon: React.ReactNode }> = {
   fuel: { label: 'OBD Уровень топлива', icon: <Fuel className="w-5 h-5 shrink-0" /> },
@@ -155,6 +191,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [showOsmGuide, setShowOsmGuide] = useState(false);
   const [showAdvancedMap, setShowAdvancedMap] = useState(false);
   const [showOfflineInfo, setShowOfflineInfo] = useState(false);
+  const [maintWizard, setMaintWizard] = useState<MaintWizardDraft | null>(null);
+  const [selectedCustomId, setSelectedCustomId] = useState<string | null>(null);
   const [offlineRadiusKm, setOfflineRadiusKm] = useState<5 | 15 | 25>(15);
   const [offlineCacheStats, setOfflineCacheStats] = useState<{ count: number; bytes: number }>({ count: 0, bytes: 0 });
   const [offlineCacheMeta, setOfflineCacheMeta] = useState<OfflineCacheRegionMeta | null>(null);
@@ -176,6 +214,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setOsmOrsKeyInput(prefs.map.osmOrsApiKey);
       setOsmCustomUrlInput(prefs.map.osmCustomTileUrl);
       setOsmTileKeyInput(prefs.map.osmTileApiKey);
+      setMaintWizard(null);
+      setSelectedCustomId(null);
       refreshOfflineStats();
     }
   }, [
@@ -263,6 +303,76 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onToast('Запись добавлена в журнал ТО', { sev: 'ok' });
   };
 
+  const openAddMaintWizard = () => {
+    const today = new Date();
+    setMaintWizard({
+      editingId: null,
+      step: 'preset',
+      title: '',
+      icon: 'wrench',
+      mode: 'mileage',
+      intervalKm: 15000,
+      lastOdo: Math.round(prefs.m.odo),
+      intervalTime: 12,
+      timeUnit: 'months',
+      lastDay: today.getDate(),
+      lastMonth: today.getMonth() + 1,
+      lastYear: today.getFullYear(),
+    });
+  };
+
+  const openEditMaintWizard = (item: CustomMaintenanceItem) => {
+    const d = new Date(item.lastDateTs || Date.now());
+    setSelectedCustomId(null);
+    setMaintWizard({
+      editingId: item.id,
+      step: 'mode',
+      title: item.title,
+      icon: item.icon,
+      mode: item.mode,
+      intervalKm: item.intervalKm || 15000,
+      lastOdo: item.lastOdo ?? Math.round(prefs.m.odo),
+      intervalTime: item.intervalTime || 12,
+      timeUnit: item.timeUnit || 'months',
+      lastDay: d.getDate(),
+      lastMonth: d.getMonth() + 1,
+      lastYear: d.getFullYear(),
+    });
+  };
+
+  const saveMaintWizard = (draft: MaintWizardDraft) => {
+    const title = draft.title.trim() || 'Обслуживание';
+    const maxD = daysInMonth(draft.lastYear, draft.lastMonth);
+    const safeDay = Math.min(Math.max(1, draft.lastDay), maxD);
+    const lastDateTs = new Date(draft.lastYear, draft.lastMonth - 1, safeDay, 12, 0, 0).getTime();
+
+    const nextItem: CustomMaintenanceItem = {
+      id: draft.editingId || `cm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      title,
+      icon: draft.icon,
+      mode: draft.mode,
+      intervalKm: Math.max(100, Math.round(draft.intervalKm || 10000)),
+      lastOdo: Math.max(0, Math.round(draft.lastOdo ?? prefs.m.odo)),
+      intervalTime: Math.max(1, Math.round(draft.intervalTime || 12)),
+      timeUnit: draft.timeUnit,
+      lastDateTs,
+    };
+
+    onUpdatePrefs((p) => {
+      const list = p.m.customItems || [];
+      const exists = list.some((x) => x.id === nextItem.id);
+      return {
+        ...p,
+        m: {
+          ...p.m,
+          customItems: exists ? list.map((x) => (x.id === nextItem.id ? nextItem : x)) : [...list, nextItem],
+        },
+      };
+    });
+    setMaintWizard(null);
+    onToast(draft.editingId ? `Обновлено: ${title}` : `Добавлено: ${title}`, { sev: 'ok' });
+  };
+
   const cats: { id: SettingsCategory; label: string; icon: React.ReactNode }[] = [
     { id: 'view', label: 'Внешний вид', icon: <Palette className="w-4 h-4" /> },
     { id: 'bar', label: 'Строка состояния', icon: <Bell className="w-4 h-4" /> },
@@ -306,7 +416,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Настройки"
-        className="anim-modal w-full max-w-5xl h-[90vh] rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col overflow-hidden"
+        className="anim-modal w-full max-w-5xl h-[92dvh] max-h-full rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--bd)] shrink-0">
@@ -434,7 +544,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium">Размер шрифта</span>
                     <span className="text-xs font-medium text-[var(--blue)] tabular-nums">
-                      {FONT_SCALE_PRESETS[prefs.fs]?.label ?? 'Обычный'} · {FONT_SCALE_PRESETS[prefs.fs]?.pct ?? '100%'}
+                      {FONT_SCALE_PRESETS[prefs.fs]?.label ?? 'Мелкий'} · {FONT_SCALE_PRESETS[prefs.fs]?.pct ?? '85%'}
                     </span>
                   </div>
                   <SegmentedSwitch
@@ -829,7 +939,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         : simpleModeValue === 'google'
                         ? 'Google Карты'
                         : simpleModeValue === 'carto'
-                        ? '2D Классика (CARTO)'
+                        ? '2D Классика (ArcGIS)'
                         : '3D Вектор (бесплатно)'}
                     </span>
                   </div>
@@ -884,7 +994,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }}
                     options={[
                       { value: 'vector', label: '3D Вектор' },
-                      { value: 'carto', label: '2D CARTO' },
+                      { value: 'carto', label: '2D Карта' },
                       { value: 'offline', label: 'Офлайн' },
                       ...(hasUserKey || hasEnvKey ? [{ value: 'google', label: 'Google' }] : []),
                     ]}
@@ -936,7 +1046,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   const targetLon = gpsCoords?.lon ?? targetCity.lo;
                   const targetLabel = gpsCoords ? 'Текущая GPS-позиция' : targetCity.n;
                   const estTiles = enumerateAreaTiles(targetLat, targetLon, offlineRadiusKm, 9, 15).length;
-                  const hasLegacyCache = offlineCacheStats.count > 0 && !offlineCacheMeta;
+                  const hasLegacyCache =
+                    offlineCacheStats.count > 0 && (!offlineCacheMeta || offlineCacheMeta.source === 'carto');
 
                   const handlePickOfflineFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
                     const file = e.target.files?.[0];
@@ -1032,13 +1143,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                       {hasLegacyCache && (
                         <div className="p-3 rounded-xl bg-[#f5b041]/10 border border-[#f5b041]/40 text-xs text-[var(--text)] leading-relaxed">
-                          Старый кэш ({offlineCacheStats.count} тайлов) мог загрузиться с заблокированного сервера OpenStreetMap. Нажмите <b>«Скачать»</b>, чтобы автоматически заменить его рабочими картами CARTO.
+                          Старый кэш ({offlineCacheStats.count} тайлов) мог загрузиться с устаревшего сервера (OSM/CARTO). Нажмите <b>«Скачать»</b>, чтобы заменить его рабочими картами без API-ключей.
                         </div>
                       )}
 
                       <div className="p-3 rounded-xl bg-[var(--field)] border border-[var(--bd)] space-y-2.5">
                         <div>
-                          <span className="block text-xs sm:text-sm font-medium">Скачать область вокруг авто (CARTO)</span>
+                          <span className="block text-xs sm:text-sm font-medium">Скачать область вокруг авто (2D кэш)</span>
                           <small className="text-xs text-[var(--muted)]">
                             Центр: {targetLabel} · В кэше: {offlineCacheStats.count} тайлов (
                             {(offlineCacheStats.bytes / (1024 * 1024)).toFixed(1)} МБ)
@@ -1230,7 +1341,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           }
                           options={[
                             { value: 'openfreemap' as OsmTileSource, label: 'OpenFreeMap 3D' },
-                            { value: 'carto' as OsmTileSource, label: 'CARTO 2D' },
+                            { value: 'carto' as OsmTileSource, label: 'ArcGIS 2D' },
                             { value: 'custom' as OsmTileSource, label: 'Свой URL' },
                           ]}
                         />
@@ -1567,8 +1678,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               );
             })()}
 
-            {cat === 'maint' && (
+            {cat === 'maint' && (() => {
+              const oilLeft = Math.max(0, Math.round(prefs.m.oilAt + prefs.m.oi - prefs.m.odo));
+              const svcLeft = Math.max(0, Math.round(prefs.m.toAt + prefs.m.si - prefs.m.odo));
+              const tireCfg = normalizeTireConfig(prefs.m.tireConfig);
+              const tireSched = evaluateTireSchedule(tireCfg);
+              const customItems = prefs.m.customItems || [];
+              const updateTireCfg = (patch: Partial<typeof tireCfg>) => {
+                onUpdatePrefs((p) => ({
+                  ...p,
+                  m: {
+                    ...p.m,
+                    tireConfig: { ...normalizeTireConfig(p.m.tireConfig), ...patch },
+                  },
+                }));
+              };
+
+              return (
               <>
+                {/* Odometer + Oil + TO intervals */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="p-3.5 rounded-2xl bg-[var(--panel2)] space-y-1.5">
                     <label className="text-xs text-[var(--muted)] block">Текущий пробег (км)</label>
@@ -1618,6 +1746,374 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       className="w-full px-3 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm font-bold tabular-nums"
                     />
                   </div>
+                </div>
+
+                {/* Quick reset actions for Oil & TO */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdatePrefs((p) => ({
+                        ...p,
+                        m: {
+                          ...p.m,
+                          oilAt: Math.round(p.m.odo),
+                          history: [
+                            {
+                              id: `${Date.now()}`,
+                              date: Date.now(),
+                              odo: Math.round(p.m.odo),
+                              title: 'Замена масла',
+                              note: `Интервал ${p.m.oi} км`,
+                            },
+                            ...p.m.history,
+                          ],
+                        },
+                      }));
+                      onToast('Замену масла отметили', { sev: 'ok' });
+                    }}
+                    className="p-3.5 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] hover:border-[var(--blue)] flex items-center justify-between gap-3 text-left transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <b className="block text-sm font-semibold">Замену масла сделал</b>
+                      <small className="text-xs text-[var(--muted)] tabular-nums">
+                        Следующая через {oilLeft.toLocaleString('ru-RU')} км (было на {Math.round(prefs.m.oilAt).toLocaleString('ru-RU')} км)
+                      </small>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[var(--muted)] shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdatePrefs((p) => ({
+                        ...p,
+                        m: {
+                          ...p.m,
+                          toAt: Math.round(p.m.odo),
+                          history: [
+                            {
+                              id: `${Date.now()}`,
+                              date: Date.now(),
+                              odo: Math.round(p.m.odo),
+                              title: 'Плановое ТО',
+                              note: `Интервал ${p.m.si} км`,
+                            },
+                            ...p.m.history,
+                          ],
+                        },
+                      }));
+                      onToast('Плановое ТО отмечено', { sev: 'ok' });
+                    }}
+                    className="p-3.5 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] hover:border-[var(--blue)] flex items-center justify-between gap-3 text-left transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <b className="block text-sm font-semibold">Плановое ТО прошёл</b>
+                      <small className="text-xs text-[var(--muted)] tabular-nums">
+                        Следующее через {svcLeft.toLocaleString('ru-RU')} км (было на {Math.round(prefs.m.toAt).toLocaleString('ru-RU')} км)
+                      </small>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[var(--muted)] shrink-0" />
+                  </button>
+                </div>
+
+                {/* Seasonal Tires Section */}
+                <div className="space-y-2.5">
+                  <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                    Сезонная резина
+                  </span>
+                  <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-[var(--field)] grid place-items-center shrink-0">
+                          <Disc className="w-5 h-5 text-[var(--blue)]" />
+                        </div>
+                        <div className="min-w-0">
+                          <b className="block text-sm font-semibold">Установленная резина</b>
+                          <small className="text-xs text-[var(--muted)] block truncate">
+                            {tireSched.inWinterPeriod ? 'Сейчас зимний сезон' : 'Сейчас летний сезон'} · смена до {tireSched.nextTransitionLabel}
+                          </small>
+                        </div>
+                      </div>
+                      <SegmentedSwitch
+                        ariaLabel="Текущая резина"
+                        value={prefs.m.tire}
+                        onChange={(v) => {
+                          onUpdatePrefs((p) => ({
+                            ...p,
+                            m: { ...p.m, tire: v as 0 | 1, tireAt: Math.round(p.m.odo), tireTs: Date.now() },
+                          }));
+                          onToast(v === 1 ? 'Выбрана зимняя резина' : 'Выбрана летняя резина', { sev: 'ok' });
+                        }}
+                        options={[
+                          { value: 1, label: 'Зимняя' },
+                          { value: 0, label: 'Летняя' },
+                        ]}
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <span className="block text-xs font-medium text-[var(--muted)]">Настройка дат смены резины</span>
+                      <SegmentedSwitch
+                        ariaLabel="Режим правил смены резины"
+                        fullWidth
+                        value={tireCfg.ruleMode}
+                        onChange={(v) => updateTireCfg({ ruleMode: v as 'country' | 'custom' })}
+                        options={[
+                          { value: 'country', label: 'По закону страны' },
+                          { value: 'custom', label: 'Своя дата' },
+                        ]}
+                      />
+                    </div>
+
+                    {tireCfg.ruleMode === 'country' ? (
+                      <div className="space-y-2.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {TIRE_COUNTRY_RULES.map((rule) => {
+                            const active = tireCfg.country === rule.code;
+                            return (
+                              <button
+                                key={rule.code}
+                                type="button"
+                                onClick={() => updateTireCfg({ country: rule.code as TireCountryCode })}
+                                className={`px-3 py-2.5 rounded-xl border text-left transition-colors ${
+                                  active
+                                    ? 'bg-[var(--blue)]/15 border-[var(--blue)] text-[var(--text)]'
+                                    : 'bg-[var(--field)] border-[var(--bd)] text-[var(--muted)] hover:text-[var(--text)]'
+                                }`}
+                              >
+                                <b className="block text-xs font-semibold truncate">{rule.name}</b>
+                                <small className="block text-[0.6875rem] opacity-80 tabular-nums">
+                                  Зима {rule.winterStartDay} {MONTHS_SHORT_RU[rule.winterStartMonth - 1]} – {rule.summerStartDay}{' '}
+                                  {MONTHS_SHORT_RU[rule.summerStartMonth - 1]}
+                                </small>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="px-3 py-2 rounded-xl bg-[var(--field)] text-xs text-[var(--muted)]">
+                          {TIRE_COUNTRY_RULES.find((r) => r.code === tireCfg.country)?.lawNote}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="p-3 rounded-xl bg-[var(--field)] border border-[var(--bd)] space-y-2">
+                          <span className="block text-xs font-medium text-[var(--muted)]">Переход на зимнюю</span>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="flex flex-col items-center">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const maxD = daysInMonth(2025, tireCfg.winterStartMonth);
+                                  const nextD = tireCfg.winterStartDay >= maxD ? 1 : tireCfg.winterStartDay + 1;
+                                  updateTireCfg({ winterStartDay: nextD });
+                                }}
+                                aria-label="День зимней (плюс)"
+                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                              >
+                                <ChevronUp className="w-4 h-4" />
+                              </button>
+                              <b className="text-base tabular-nums">{tireCfg.winterStartDay}</b>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const maxD = daysInMonth(2025, tireCfg.winterStartMonth);
+                                  const nextD = tireCfg.winterStartDay <= 1 ? maxD : tireCfg.winterStartDay - 1;
+                                  updateTireCfg({ winterStartDay: nextD });
+                                }}
+                                aria-label="День зимней (минус)"
+                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                              >
+                                <ChevronDown className="w-4 h-4" />
+                              </button>
+                            </div>
+                            <div className="flex flex-col items-center">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextM = tireCfg.winterStartMonth >= 12 ? 1 : tireCfg.winterStartMonth + 1;
+                                  const safeD = Math.min(tireCfg.winterStartDay, daysInMonth(2025, nextM));
+                                  updateTireCfg({ winterStartMonth: nextM, winterStartDay: safeD });
+                                }}
+                                aria-label="Месяц зимней (плюс)"
+                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                              >
+                                <ChevronUp className="w-4 h-4" />
+                              </button>
+                              <b className="text-base">{MONTHS_SHORT_RU[tireCfg.winterStartMonth - 1]}</b>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextM = tireCfg.winterStartMonth <= 1 ? 12 : tireCfg.winterStartMonth - 1;
+                                  const safeD = Math.min(tireCfg.winterStartDay, daysInMonth(2025, nextM));
+                                  updateTireCfg({ winterStartMonth: nextM, winterStartDay: safeD });
+                                }}
+                                aria-label="Месяц зимней (минус)"
+                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                              >
+                                <ChevronDown className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="p-3 rounded-xl bg-[var(--field)] border border-[var(--bd)] space-y-2">
+                          <span className="block text-xs font-medium text-[var(--muted)]">Переход на летнюю</span>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="flex flex-col items-center">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const maxD = daysInMonth(2025, tireCfg.summerStartMonth);
+                                  const nextD = tireCfg.summerStartDay >= maxD ? 1 : tireCfg.summerStartDay + 1;
+                                  updateTireCfg({ summerStartDay: nextD });
+                                }}
+                                aria-label="День летней (плюс)"
+                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                              >
+                                <ChevronUp className="w-4 h-4" />
+                              </button>
+                              <b className="text-base tabular-nums">{tireCfg.summerStartDay}</b>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const maxD = daysInMonth(2025, tireCfg.summerStartMonth);
+                                  const nextD = tireCfg.summerStartDay <= 1 ? maxD : tireCfg.summerStartDay - 1;
+                                  updateTireCfg({ summerStartDay: nextD });
+                                }}
+                                aria-label="День летней (минус)"
+                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                              >
+                                <ChevronDown className="w-4 h-4" />
+                              </button>
+                            </div>
+                            <div className="flex flex-col items-center">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextM = tireCfg.summerStartMonth >= 12 ? 1 : tireCfg.summerStartMonth + 1;
+                                  const safeD = Math.min(tireCfg.summerStartDay, daysInMonth(2025, nextM));
+                                  updateTireCfg({ summerStartMonth: nextM, summerStartDay: safeD });
+                                }}
+                                aria-label="Месяц летней (плюс)"
+                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                              >
+                                <ChevronUp className="w-4 h-4" />
+                              </button>
+                              <b className="text-base">{MONTHS_SHORT_RU[tireCfg.summerStartMonth - 1]}</b>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextM = tireCfg.summerStartMonth <= 1 ? 12 : tireCfg.summerStartMonth - 1;
+                                  const safeD = Math.min(tireCfg.summerStartDay, daysInMonth(2025, nextM));
+                                  updateTireCfg({ summerStartMonth: nextM, summerStartDay: safeD });
+                                }}
+                                aria-label="Месяц летней (минус)"
+                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                              >
+                                <ChevronDown className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">
+                      <div className="min-w-0">
+                        <b className="block text-sm font-medium">Учитывать температуру по погоде</b>
+                        <small className="block text-xs text-[var(--muted)]">
+                          Подскажет переобуться раньше при похолодании ≤ +5 °C или потеплении ≥ +10 °C
+                        </small>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={tireCfg.useWeatherHints}
+                        onChange={(e) => updateTireCfg({ useWeatherHints: e.target.checked })}
+                        className="w-5 h-5 accent-[var(--blue)] shrink-0"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Other Custom Maintenance Section (matches reference video) */}
+                <div className="space-y-2.5">
+                  <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                    Другое обслуживание
+                  </span>
+                  <div className="rounded-2xl bg-[var(--panel2)] divide-y divide-[var(--bd)] overflow-hidden">
+                    {customItems.map((item) => {
+                      const ev = evaluateCustomMaintenanceItem(item, prefs.m.odo);
+                      const color =
+                        ev.sev === 'bad' ? '#ff5a5f' : ev.sev === 'warn' ? '#f5b82e' : 'var(--blue)';
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setSelectedCustomId(item.id)}
+                          className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--field)]/60 transition-colors text-left"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-[var(--field)] grid place-items-center shrink-0">
+                              <MaintenanceIcon icon={item.icon} className="w-5 h-5" style={{ color }} />
+                            </div>
+                            <div className="min-w-0">
+                              <b className="block text-sm font-semibold truncate">{item.title}</b>
+                              <small className="block text-xs text-[var(--muted)] truncate">{ev.subtitle}</small>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className="text-sm font-semibold tabular-nums"
+                              style={{
+                                color: ev.sev === 'bad' ? '#ff5a5f' : ev.sev === 'warn' ? '#f5b82e' : 'var(--muted)',
+                              }}
+                            >
+                              {ev.dueText}
+                            </span>
+                            <ChevronRight className="w-4 h-4 text-[var(--muted)]" />
+                          </div>
+                        </button>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      onClick={openAddMaintWizard}
+                      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[var(--field)]/60 transition-colors text-left"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-[var(--blue)]/20 text-[var(--blue)] grid place-items-center shrink-0">
+                          <Plus className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <b className="block text-sm font-semibold">Добавить обслуживание</b>
+                          <small className="block text-xs text-[var(--muted)] truncate">
+                            Фильтры, свечи, тормоза, ремень, ОСАГО... Напоминает по пробегу, по времени или что наступит раньше
+                          </small>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-[var(--muted)] shrink-0" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* On Home Screen Toggle */}
+                <div className="space-y-2.5">
+                  <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                    На главном экране
+                  </span>
+                  <ToggleRow
+                    label="Обслуживание на главном экране"
+                    hint="В верхнем виджете показываются ближайшие параметры (масло, ТО, резина, другое). Напоминания всё равно появляются, даже если выключено."
+                    checked={prefs.m.showNearestOnHome !== false}
+                    onChange={(v) =>
+                      onUpdatePrefs((p) => ({
+                        ...p,
+                        m: { ...p.m, showNearestOnHome: v },
+                      }))
+                    }
+                  />
                 </div>
 
                 {/* History log */}
@@ -1696,7 +2192,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
               </>
-            )}
+              );
+            })()}
 
             {cat === 'safe' && (
               <>
@@ -1840,7 +2337,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           onClick={() => setShowOfflineInfo(false)}
         >
           <div
-            className="anim-modal w-full max-w-md rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl p-5 sm:p-6 space-y-4"
+            className="anim-modal w-full max-w-md max-h-full overflow-y-auto no-scrollbar rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl p-5 sm:p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex flex-col items-center text-center">
@@ -1894,6 +2391,534 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
       )}
+
+      {/* Existing Custom Maintenance Item Action Modal */}
+      {selectedCustomId && (() => {
+        const item = (prefs.m.customItems || []).find((x) => x.id === selectedCustomId);
+        if (!item) return null;
+        const ev = evaluateCustomMaintenanceItem(item, prefs.m.odo);
+        const color = ev.sev === 'bad' ? '#ff5a5f' : ev.sev === 'warn' ? '#f5b82e' : 'var(--blue)';
+        return (
+          <div
+            className="anim-backdrop fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+            onClick={() => setSelectedCustomId(null)}
+          >
+            <div
+              className="anim-modal w-full max-w-md max-h-full rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 pt-5 pb-3 flex items-center gap-3 shrink-0 border-b border-[var(--bd)]">
+                <div className="w-10 h-10 rounded-xl bg-[var(--field)] grid place-items-center shrink-0">
+                  <MaintenanceIcon icon={item.icon} className="w-5 h-5" style={{ color }} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h4 className="text-base font-semibold truncate">{item.title}</h4>
+                  <span className="text-xs text-[var(--muted)] block truncate">{ev.subtitle}</span>
+                </div>
+                <span className="text-sm font-bold tabular-nums shrink-0" style={{ color }}>
+                  {ev.dueText}
+                </span>
+              </div>
+
+              <div className="p-5 flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nowTs = Date.now();
+                    onUpdatePrefs((p) => ({
+                      ...p,
+                      m: {
+                        ...p.m,
+                        customItems: (p.m.customItems || []).map((ci) =>
+                          ci.id === item.id ? { ...ci, lastOdo: Math.round(p.m.odo), lastDateTs: nowTs } : ci
+                        ),
+                        history: [
+                          {
+                            id: `${nowTs}`,
+                            date: nowTs,
+                            odo: Math.round(p.m.odo),
+                            title: item.title,
+                            note: ev.subtitle,
+                          },
+                          ...p.m.history,
+                        ],
+                      },
+                    }));
+                    setSelectedCustomId(null);
+                    onToast(`${item.title}: выполнено`, { sev: 'ok' });
+                  }}
+                  className="w-full py-3.5 px-4 rounded-2xl bg-[var(--blue)] text-[var(--onb)] font-semibold text-sm flex items-center justify-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4" /> Выполнено сейчас
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openEditMaintWizard(item)}
+                  className="w-full py-3 px-4 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] hover:border-[var(--blue)] text-sm font-medium transition-colors"
+                >
+                  Изменить интервал и значок
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdatePrefs((p) => ({
+                      ...p,
+                      m: {
+                        ...p.m,
+                        customItems: (p.m.customItems || []).filter((x) => x.id !== item.id),
+                      },
+                    }));
+                    setSelectedCustomId(null);
+                    onToast(`Удалено: ${item.title}`, { sev: 'info' });
+                  }}
+                  className="w-full py-3 px-4 rounded-2xl bg-[var(--panel2)] text-[#ff5a5f] text-sm font-medium flex items-center justify-center gap-2"
+                >
+                  <Trash2 className="w-4 h-4" /> Удалить
+                </button>
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-[var(--bd)] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCustomId(null)}
+                  className="w-full py-3 rounded-2xl bg-[var(--panel2)] text-sm font-semibold"
+                >
+                  Отмена
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Multi-Step Add / Edit Custom Maintenance Wizard Modal */}
+      {maintWizard && (() => {
+        const draft = maintWizard;
+        const maxYear = new Date().getFullYear() + 1;
+        const maxDayForMonth = daysInMonth(draft.lastYear, draft.lastMonth);
+
+        const advanceAfterMode = (nextMode: MaintenanceTrackMode) => {
+          setMaintWizard((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  mode: nextMode,
+                  step: nextMode === 'time' ? 'time' : 'mileage',
+                }
+              : null
+          );
+        };
+
+        const modalTitle =
+          draft.step === 'preset'
+            ? 'Добавить обслуживание'
+            : draft.step === 'customTitle'
+            ? 'Название обслуживания'
+            : draft.step === 'icon'
+            ? 'Выберите значок'
+            : draft.step === 'time'
+            ? 'Как часто?'
+            : draft.step === 'date'
+            ? 'Когда было в последний раз?'
+            : draft.title || 'Обслуживание';
+
+        return (
+          <div
+            className="anim-backdrop fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+            onClick={() => setMaintWizard(null)}
+          >
+            <div
+              className="anim-modal w-full max-w-md max-h-full rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-[var(--bd)] text-center shrink-0">
+                <h4 className="text-base sm:text-lg font-semibold truncate">{modalTitle}</h4>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
+                {draft.step === 'preset' && (
+                  <div className="divide-y divide-[var(--bd)]">
+                    {MAINTENANCE_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          setMaintWizard((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  step: 'icon',
+                                  title: preset.title,
+                                  icon: preset.icon,
+                                  mode: preset.defaultMode,
+                                  intervalKm: preset.defaultKm ?? 15000,
+                                  intervalTime: preset.defaultTime ?? 12,
+                                  timeUnit: preset.defaultUnit ?? 'months',
+                                }
+                              : null
+                          )
+                        }
+                        className="w-full px-5 py-3.5 text-left text-sm font-medium hover:bg-[var(--panel2)] transition-colors"
+                      >
+                        {preset.title}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMaintWizard((prev) =>
+                          prev ? { ...prev, step: 'customTitle', title: '' } : null
+                        )
+                      }
+                      className="w-full px-5 py-3.5 text-left text-sm font-medium text-[var(--blue)] hover:bg-[var(--panel2)] transition-colors"
+                    >
+                      Другое (введите название)
+                    </button>
+                  </div>
+                )}
+
+                {draft.step === 'customTitle' && (
+                  <div className="p-5 space-y-3">
+                    <label className="text-xs text-[var(--muted)] block">Введите название работы или расхода</label>
+                    <input
+                      autoFocus
+                      value={draft.title}
+                      onChange={(e) =>
+                        setMaintWizard((prev) => (prev ? { ...prev, title: e.target.value } : null))
+                      }
+                      placeholder="Например: Масло в АКПП"
+                      maxLength={48}
+                      className="w-full px-3.5 py-3 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] text-sm font-medium"
+                    />
+                  </div>
+                )}
+
+                {draft.step === 'icon' && (
+                  <div className="p-5 grid grid-cols-4 gap-2.5">
+                    {VALID_MAINT_ICONS.map((ic) => {
+                      const active = draft.icon === ic;
+                      return (
+                        <button
+                          key={ic}
+                          type="button"
+                          onClick={() =>
+                            setMaintWizard((prev) => (prev ? { ...prev, icon: ic, step: 'mode' } : null))
+                          }
+                          aria-label={ic}
+                          className={`aspect-square rounded-2xl grid place-items-center border transition-colors ${
+                            active
+                              ? 'bg-[var(--blue)] text-[var(--onb)] border-[var(--blue)]'
+                              : 'bg-[var(--panel2)] text-[var(--text)] border-[var(--bd)] hover:border-[var(--blue)]'
+                          }`}
+                        >
+                          <MaintenanceIcon icon={ic} className="w-6 h-6" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {draft.step === 'mode' && (
+                  <div className="divide-y divide-[var(--bd)]">
+                    {(
+                      [
+                        { id: 'mileage', label: 'По пробегу' },
+                        { id: 'time', label: 'По времени' },
+                        { id: 'both', label: 'Что наступит раньше' },
+                      ] as { id: MaintenanceTrackMode; label: string }[]
+                    ).map((opt) => {
+                      const active = draft.mode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => advanceAfterMode(opt.id)}
+                          className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-[var(--panel2)] transition-colors text-left"
+                        >
+                          <span className="text-sm font-medium">{opt.label}</span>
+                          <span
+                            className={`w-5 h-5 rounded-full border-2 grid place-items-center shrink-0 ${
+                              active ? 'border-[var(--blue)]' : 'border-[var(--muted)]'
+                            }`}
+                          >
+                            {active && <span className="w-2.5 h-2.5 rounded-full bg-[var(--blue)]" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {draft.editingId && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMaintWizard((prev) => (prev ? { ...prev, step: 'icon' } : null))
+                        }
+                        className="w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-[var(--panel2)] transition-colors text-left text-xs text-[var(--blue)] font-medium"
+                      >
+                        <span>Сменить значок</span>
+                        <MaintenanceIcon icon={draft.icon} className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {draft.step === 'mileage' && (
+                  <div className="p-5 space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs text-[var(--muted)] block">Интервал (км)</label>
+                      <NumericInput
+                        value={draft.intervalKm}
+                        min={100}
+                        max={500000}
+                        fallback={10000}
+                        ariaLabel="Интервал в километрах"
+                        onCommit={(val) =>
+                          setMaintWizard((prev) => (prev ? { ...prev, intervalKm: val } : null))
+                        }
+                        className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] text-base font-bold tabular-nums"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs text-[var(--muted)] block">Пробег при последнем обслуживании (км)</label>
+                      <NumericInput
+                        value={draft.lastOdo}
+                        min={0}
+                        max={2000000}
+                        fallback={Math.round(prefs.m.odo)}
+                        ariaLabel="Пробег последнего обслуживания"
+                        onCommit={(val) =>
+                          setMaintWizard((prev) => (prev ? { ...prev, lastOdo: val } : null))
+                        }
+                        className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] text-base font-bold tabular-nums"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {draft.step === 'time' && (
+                  <div className="p-5 space-y-4">
+                    <NumericInput
+                      value={draft.intervalTime}
+                      min={1}
+                      max={3650}
+                      fallback={12}
+                      ariaLabel="Периодичность"
+                      onCommit={(val) =>
+                        setMaintWizard((prev) => (prev ? { ...prev, intervalTime: val } : null))
+                      }
+                      className="w-full px-4 py-3 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] text-lg font-bold tabular-nums"
+                    />
+                    <div className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          { id: 'days', label: 'Дни' },
+                          { id: 'weeks', label: 'Недели' },
+                          { id: 'months', label: 'Месяцы' },
+                        ] as { id: MaintenanceTimeUnit; label: string }[]
+                      ).map((u) => {
+                        const active = draft.timeUnit === u.id;
+                        return (
+                          <button
+                            key={u.id}
+                            type="button"
+                            onClick={() =>
+                              setMaintWizard((prev) => (prev ? { ...prev, timeUnit: u.id } : null))
+                            }
+                            className={`py-2.5 px-2 rounded-xl border text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors ${
+                              active
+                                ? 'bg-[var(--blue)]/15 border-[var(--blue)] text-[var(--text)]'
+                                : 'bg-[var(--panel2)] border-[var(--bd)] text-[var(--muted)]'
+                            }`}
+                          >
+                            <span
+                              className={`w-3.5 h-3.5 rounded-full border-2 grid place-items-center shrink-0 ${
+                                active ? 'border-[var(--blue)]' : 'border-[var(--muted)]'
+                              }`}
+                            >
+                              {active && <span className="w-1.5 h-1.5 rounded-full bg-[var(--blue)]" />}
+                            </span>
+                            {u.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {draft.step === 'date' && (
+                  <div className="p-5 grid grid-cols-3 gap-3 text-center">
+                    {/* Day */}
+                    <div className="p-3 rounded-2xl bg-[var(--panel2)] flex flex-col items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMaintWizard((prev) =>
+                            prev
+                              ? { ...prev, lastDay: prev.lastDay >= maxDayForMonth ? 1 : prev.lastDay + 1 }
+                              : null
+                          )
+                        }
+                        aria-label="День плюс"
+                        className="p-1.5 rounded-xl hover:bg-[var(--field)]"
+                      >
+                        <ChevronUp className="w-5 h-5" />
+                      </button>
+                      <b className="text-2xl font-bold tabular-nums">{Math.min(draft.lastDay, maxDayForMonth)}</b>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMaintWizard((prev) =>
+                            prev
+                              ? { ...prev, lastDay: prev.lastDay <= 1 ? maxDayForMonth : prev.lastDay - 1 }
+                              : null
+                          )
+                        }
+                        aria-label="День минус"
+                        className="p-1.5 rounded-xl hover:bg-[var(--field)]"
+                      >
+                        <ChevronDown className="w-5 h-5" />
+                      </button>
+                    </div>
+
+                    {/* Month */}
+                    <div className="p-3 rounded-2xl bg-[var(--panel2)] flex flex-col items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMaintWizard((prev) => {
+                            if (!prev) return null;
+                            const nextM = prev.lastMonth >= 12 ? 1 : prev.lastMonth + 1;
+                            const safeD = Math.min(prev.lastDay, daysInMonth(prev.lastYear, nextM));
+                            return { ...prev, lastMonth: nextM, lastDay: safeD };
+                          })
+                        }
+                        aria-label="Месяц плюс"
+                        className="p-1.5 rounded-xl hover:bg-[var(--field)]"
+                      >
+                        <ChevronUp className="w-5 h-5" />
+                      </button>
+                      <b className="text-2xl font-bold">{MONTHS_SHORT_RU[draft.lastMonth - 1]}</b>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMaintWizard((prev) => {
+                            if (!prev) return null;
+                            const nextM = prev.lastMonth <= 1 ? 12 : prev.lastMonth - 1;
+                            const safeD = Math.min(prev.lastDay, daysInMonth(prev.lastYear, nextM));
+                            return { ...prev, lastMonth: nextM, lastDay: safeD };
+                          })
+                        }
+                        aria-label="Месяц минус"
+                        className="p-1.5 rounded-xl hover:bg-[var(--field)]"
+                      >
+                        <ChevronDown className="w-5 h-5" />
+                      </button>
+                    </div>
+
+                    {/* Year */}
+                    <div className="p-3 rounded-2xl bg-[var(--panel2)] flex flex-col items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMaintWizard((prev) => {
+                            if (!prev) return null;
+                            const nextY = Math.min(maxYear, prev.lastYear + 1);
+                            const safeD = Math.min(prev.lastDay, daysInMonth(nextY, prev.lastMonth));
+                            return { ...prev, lastYear: nextY, lastDay: safeD };
+                          })
+                        }
+                        aria-label="Год плюс"
+                        className="p-1.5 rounded-xl hover:bg-[var(--field)]"
+                      >
+                        <ChevronUp className="w-5 h-5" />
+                      </button>
+                      <b className="text-2xl font-bold tabular-nums">{draft.lastYear}</b>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMaintWizard((prev) => {
+                            if (!prev) return null;
+                            const nextY = Math.max(1990, prev.lastYear - 1);
+                            const safeD = Math.min(prev.lastDay, daysInMonth(nextY, prev.lastMonth));
+                            return { ...prev, lastYear: nextY, lastDay: safeD };
+                          })
+                        }
+                        aria-label="Год минус"
+                        className="p-1.5 rounded-xl hover:bg-[var(--field)]"
+                      >
+                        <ChevronDown className="w-5 h-5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Footer buttons */}
+              <div className="px-5 py-3.5 border-t border-[var(--bd)] shrink-0 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setMaintWizard(null)}
+                  className="flex-1 py-3 rounded-2xl bg-[var(--panel2)] text-sm font-semibold"
+                >
+                  Отмена
+                </button>
+
+                {draft.step === 'customTitle' && (
+                  <button
+                    type="button"
+                    disabled={!draft.title.trim()}
+                    onClick={() =>
+                      setMaintWizard((prev) => (prev ? { ...prev, step: 'icon' } : null))
+                    }
+                    className="flex-1 py-3 rounded-2xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold disabled:opacity-40"
+                  >
+                    Далее
+                  </button>
+                )}
+
+                {draft.step === 'mileage' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (draft.mode === 'both') {
+                        setMaintWizard((prev) => (prev ? { ...prev, step: 'time' } : null));
+                      } else {
+                        saveMaintWizard(draft);
+                      }
+                    }}
+                    className="flex-1 py-3 rounded-2xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold"
+                  >
+                    {draft.mode === 'both' ? 'Далее' : 'Сохранить'}
+                  </button>
+                )}
+
+                {draft.step === 'time' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMaintWizard((prev) => (prev ? { ...prev, step: 'date' } : null))
+                    }
+                    className="flex-1 py-3 rounded-2xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold"
+                  >
+                    Сохранить
+                  </button>
+                )}
+
+                {draft.step === 'date' && (
+                  <button
+                    type="button"
+                    onClick={() => saveMaintWizard(draft)}
+                    className="flex-1 py-3 rounded-2xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold"
+                  >
+                    Сохранить
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

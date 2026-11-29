@@ -157,7 +157,7 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="PDF-отчёт о состоянии автомобиля"
-        className="anim-modal w-full max-w-xl max-h-[92vh] overflow-y-auto no-scrollbar rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl p-5 space-y-4"
+        className="anim-modal w-full max-w-xl max-h-full overflow-y-auto no-scrollbar rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl p-5 space-y-4"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-3">

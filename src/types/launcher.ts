@@ -57,6 +57,51 @@ export interface MaintenanceLogEntry {
   note: string;
 }
 
+export type MaintenanceTrackMode = 'mileage' | 'time' | 'both';
+export type MaintenanceTimeUnit = 'days' | 'weeks' | 'months';
+export type MaintenanceIconId =
+  | 'wrench'
+  | 'filter'
+  | 'fuel'
+  | 'flame'
+  | 'disc'
+  | 'droplets'
+  | 'snowflake'
+  | 'cog'
+  | 'battery'
+  | 'wind'
+  | 'shield'
+  | 'clipboard'
+  | 'car'
+  | 'gauge'
+  | 'zap'
+  | 'sparkles';
+
+export interface CustomMaintenanceItem {
+  id: string;
+  title: string;
+  icon: MaintenanceIconId;
+  mode: MaintenanceTrackMode;
+  intervalKm?: number;
+  lastOdo?: number;
+  intervalTime?: number;
+  timeUnit?: MaintenanceTimeUnit;
+  lastDateTs?: number;
+}
+
+export type TireRuleMode = 'country' | 'custom';
+export type TireCountryCode = 'ru' | 'kz' | 'by' | 'ua' | 'eu' | 'fi' | 'ca';
+
+export interface TireSeasonConfig {
+  ruleMode: TireRuleMode;
+  country: TireCountryCode;
+  winterStartMonth: number; // 1..12
+  winterStartDay: number;   // 1..31
+  summerStartMonth: number; // 1..12
+  summerStartDay: number;   // 1..31
+  useWeatherHints: boolean;
+}
+
 export interface MaintenanceConfig {
   odo: number;
   oilAt: number;
@@ -66,6 +111,9 @@ export interface MaintenanceConfig {
   tireTs?: number;
   oi: number;
   si: number;
+  tireConfig?: TireSeasonConfig;
+  customItems?: CustomMaintenanceItem[];
+  showNearestOnHome?: boolean;
   history: MaintenanceLogEntry[];
 }
 

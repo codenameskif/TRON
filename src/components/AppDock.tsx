@@ -4,7 +4,6 @@ import {
   CloudSun,
   Compass,
   Gauge,
-  Home,
   LayoutGrid,
   Map as MapIcon,
   Music,
@@ -26,7 +25,7 @@ interface AppDockProps {
   drivingOn: boolean;
   androidApps?: AndroidAppInfo[];
   androidAppCache?: Record<string, { label: string; icon?: string }>;
-  onHomeClick: () => void;
+  onSettingsClick: () => void;
   onRunApp: (id: AppId, androidMeta?: AndroidAppInfo) => void;
   onReplaceSlot: (slot: number, id: AppId, androidMeta?: AndroidAppInfo) => void;
   onUnpinSlot: (slot: number) => void;
@@ -67,7 +66,7 @@ export const AppDock: React.FC<AppDockProps> = ({
   drivingOn,
   androidApps = [],
   androidAppCache = {},
-  onHomeClick,
+  onSettingsClick,
   onRunApp,
   onReplaceSlot,
   onUnpinSlot,
@@ -112,14 +111,9 @@ export const AppDock: React.FC<AppDockProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const handleHome = () => {
-    if (scrollRef.current) scrollRef.current.scrollTo({ left: 0, behavior: 'smooth' });
-    onHomeClick();
-  };
-
   const availableBuiltinForPicker: BuiltinAppId[] =
     pickerSlot !== null
-      ? (Object.keys(APP_CATALOG) as BuiltinAppId[]).filter((k) => k === dock[pickerSlot] || !dock.includes(k))
+      ? (Object.keys(APP_CATALOG) as BuiltinAppId[]).filter((k) => k !== 'set' && (k === dock[pickerSlot] || !dock.includes(k)))
       : [];
 
   const availableAndroidForPicker: AndroidAppInfo[] =
@@ -137,13 +131,17 @@ export const AppDock: React.FC<AppDockProps> = ({
         aria-label="Приложения"
       >
         <button
-          onClick={handleHome}
-          aria-label="Главная"
-          className={`flex-[0_0_20%] grid place-items-center h-14 lg:h-16 rounded-xl transition-colors ${
-            activeApp === 'home' ? 'text-[var(--blue)]' : 'text-[var(--nv)] hover:text-[var(--text)]'
+          onClick={() => {
+            if (drivingOn) return;
+            onSettingsClick();
+          }}
+          aria-label="Настройки"
+          title="Настройки"
+          className={`flex-[0_0_20%] grid place-items-center h-14 lg:h-16 rounded-xl transition-all active:scale-95 ${
+            activeApp === 'set' ? 'text-[var(--blue)]' : 'text-[var(--nv)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50'
           }`}
         >
-          <Home className="w-8 h-8 lg:w-9 lg:h-9" />
+          <Settings className="w-8 h-8 lg:w-9 lg:h-9" />
         </button>
 
         <div
@@ -268,7 +266,7 @@ export const AppDock: React.FC<AppDockProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Выбор программы"
-            className="anim-modal w-full max-w-md max-h-[85vh] overflow-y-auto p-5 rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col gap-2"
+            className="anim-modal w-full max-w-md max-h-full overflow-y-auto p-5 rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col gap-2"
           >
             <h4 className="text-lg font-semibold mb-1">
               {dock[pickerSlot] ? 'Сменить приложение' : 'Добавить программу'}

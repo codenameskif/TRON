@@ -21,7 +21,7 @@ export interface OfflineCacheRegionMeta {
   centerLat: number;
   centerLon: number;
   radiusKm: number;
-  source: 'carto' | 'custom';
+  source: 'esri' | 'carto' | 'custom';
   updatedAt: number;
 }
 
@@ -209,6 +209,11 @@ export async function getOfflineCacheMeta(): Promise<OfflineCacheRegionMeta | nu
       tx.objectStore(STORE_FILES).get(CACHE_META_KEY)
     );
     db.close();
+    if (rec && rec.source === 'carto') {
+      // CARTO now returns "API KEY REQUIRED" watermarked PNGs; wipe old CARTO cache automatically
+      await clearOfflineTilesCache();
+      return null;
+    }
     return rec && typeof rec.centerLat === 'number' ? rec : null;
   } catch {
     return null;
@@ -300,7 +305,7 @@ export async function putOfflineTileBlob(
   x: number,
   y: number,
   blob: Blob,
-  source = 'carto'
+  source = 'esri'
 ): Promise<void> {
   try {
     const db = await openOfflineDb();
@@ -440,7 +445,7 @@ export function resolveTileUrl(
 }
 
 export const DEFAULT_OFFLINE_RASTER_URL =
-  'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 
 export async function downloadOfflineAreaTiles(params: {
   lat: number;
@@ -496,7 +501,7 @@ export async function downloadOfflineAreaTiles(params: {
         if (resp.ok && !blocked && ctype.startsWith('image/')) {
           const blob = await resp.blob();
           if (blob.size > 150) {
-            await putOfflineTileBlob(item.z, item.x, item.y, blob, isCustom ? 'custom' : 'carto');
+            await putOfflineTileBlob(item.z, item.x, item.y, blob, isCustom ? 'custom' : 'esri');
             downloaded += 1;
           } else {
             failed += 1;
@@ -518,7 +523,7 @@ export async function downloadOfflineAreaTiles(params: {
     centerLat: params.lat,
     centerLon: params.lon,
     radiusKm: params.radiusKm,
-    source: isCustom ? 'custom' : 'carto',
+    source: isCustom ? 'custom' : 'esri',
     updatedAt: Date.now(),
   });
   emitOfflineMapChanged();

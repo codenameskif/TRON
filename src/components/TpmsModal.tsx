@@ -301,7 +301,7 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Монитор давления в шинах TPMS"
-        className="anim-modal w-full max-w-5xl max-h-[92vh] rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col overflow-hidden"
+        className="anim-modal w-full max-w-5xl max-h-full rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 md:px-6 py-3.5 bg-[var(--bg)] border-b border-[var(--bd)] shrink-0">

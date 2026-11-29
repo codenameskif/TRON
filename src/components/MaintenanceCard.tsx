@@ -1,8 +1,10 @@
 import React from 'react';
-import { CheckCircle2, Disc, Droplets, Flame, Wrench } from 'lucide-react';
-import type { MaintenanceConfig, TempUnit, WeatherData } from '../types/launcher';
+import { CheckCircle2, Flame } from 'lucide-react';
+import type { MaintenanceConfig, MaintenanceIconId, TempUnit, WeatherData } from '../types/launcher';
 import { convTemp, fmtKm, tempUnitLabel } from '../utils/format';
+import { evaluateCustomMaintenanceItem } from '../utils/maintenance';
 import { getTireInfo } from '../utils/weather';
+import { MaintenanceIcon } from './MaintenanceIcon';
 
 interface MaintenanceCardProps {
   m: MaintenanceConfig;
@@ -14,6 +16,21 @@ interface MaintenanceCardProps {
   onOpenOil: () => void;
   onOpenSvc: () => void;
   onOpenTire: () => void;
+  onOpenCustomItem?: (id: string) => void;
+}
+
+interface MaintSlotItem {
+  key: string;
+  label: string;
+  valueText: string;
+  pct: number;
+  sev: 'ok' | 'warn' | 'bad';
+  icon: MaintenanceIconId;
+  title: string;
+  ariaLabel: string;
+  defaultRank: number;
+  subRightText: string;
+  onClick: () => void;
 }
 
 export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
@@ -26,6 +43,7 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
   onOpenOil,
   onOpenSvc,
   onOpenTire,
+  onOpenCustomItem,
 }) => {
   const oilInterval = Math.max(1, m.oi || 10000);
   const svcInterval = Math.max(1, m.si || 10000);
@@ -37,13 +55,91 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
   const svcExpired = svcLeft === 0;
   const oilWarn = !oilExpired && (oilLeft < 1000 || oilPct < 15);
   const svcWarn = !svcExpired && (svcLeft < 1000 || svcPct < 15);
-  const oilColor = oilExpired ? '#ff5a5f' : oilWarn ? '#f0a030' : 'var(--blue)';
-  const svcColor = svcExpired ? '#ff5a5f' : svcWarn ? '#f0a030' : 'var(--blue)';
   const tire = getTireInfo(m, wx, wu);
+
+  const oilSlot: MaintSlotItem = {
+    key: 'oil',
+    label: 'Масло',
+    valueText: oilLeft ? fmtKm(oilLeft) : 'Пора!',
+    pct: oilPct,
+    sev: oilExpired ? 'bad' : oilWarn ? 'warn' : 'ok',
+    icon: 'droplets',
+    title: `Замена масла: осталось ${fmtKm(oilLeft)} из ${fmtKm(oilInterval)}`,
+    ariaLabel: 'Замена масла',
+    defaultRank: 0,
+    subRightText: `${Math.round(oilPct)}%`,
+    onClick: onOpenOil,
+  };
+
+  const svcSlot: MaintSlotItem = {
+    key: 'svc',
+    label: 'ТО',
+    valueText: svcLeft ? fmtKm(svcLeft) : 'Пора!',
+    pct: svcPct,
+    sev: svcExpired ? 'bad' : svcWarn ? 'warn' : 'ok',
+    icon: 'wrench',
+    title: `Плановое ТО: осталось ${fmtKm(svcLeft)} из ${fmtKm(svcInterval)}`,
+    ariaLabel: 'Плановое ТО',
+    defaultRank: 1,
+    subRightText: `${Math.round(svcPct)}%`,
+    onClick: onOpenSvc,
+  };
+
+  const tireSlot: MaintSlotItem = {
+    key: 'tire',
+    label: 'Резина',
+    valueText:
+      tire.lvl === 'bad'
+        ? 'Пора!'
+        : tire.lvl === 'warn' && tire.daysLeft <= 14
+        ? tire.dueText
+        : tire.label,
+    pct: tire.pct,
+    sev: tire.lvl,
+    icon: 'disc',
+    title: `${tire.label} резина · ${tire.hint}`,
+    ariaLabel: 'Замена резины',
+    defaultRank: 2,
+    subRightText: '',
+    onClick: onOpenTire,
+  };
+
+  const customSlots: MaintSlotItem[] = (m.customItems || []).map((item, idx) => {
+    const ev = evaluateCustomMaintenanceItem(item, m.odo);
+    return {
+      key: `custom_${item.id}`,
+      label: item.title,
+      valueText: ev.dueText,
+      pct: ev.pct,
+      sev: ev.sev,
+      icon: item.icon,
+      title: `${item.title}: ${ev.subtitle} (${ev.dueText})`,
+      ariaLabel: item.title,
+      defaultRank: 3 + idx,
+      subRightText: `${Math.round(ev.pct)}%`,
+      onClick: () => (onOpenCustomItem ? onOpenCustomItem(item.id) : onOpenSvc()),
+    };
+  });
+
+  const showNearest = m.showNearestOnHome !== false;
+  const sevWeight = { bad: 0, warn: 1, ok: 2 };
+
+  const visibleSlots: MaintSlotItem[] = showNearest
+    ? [oilSlot, svcSlot, tireSlot, ...customSlots]
+        .sort((a, b) => {
+          const ds = sevWeight[a.sev] - sevWeight[b.sev];
+          if (ds !== 0) return ds;
+          const dp = a.pct - b.pct;
+          if (Math.abs(dp) > 1.5) return dp;
+          return a.defaultRank - b.defaultRank;
+        })
+        .slice(0, 3)
+    : [oilSlot, svcSlot, tireSlot];
 
   const isWarmupActive = warmupState !== 'idle';
   const warmupDone = warmupState === 'done';
-  const warmupPct = warmupDone || warmupTempC === null ? 100 : Math.max(0, Math.min(100, (warmupTempC / 80) * 100));
+  const warmupPct =
+    warmupDone || warmupTempC === null ? 100 : Math.max(0, Math.min(100, (warmupTempC / 80) * 100));
   const clipRight = `${(100 - warmupPct).toFixed(1)}%`;
 
   return (
@@ -52,157 +148,83 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
       role="group"
       aria-label="Обслуживание"
     >
-      {/* Oil */}
-      <button
-        onClick={onOpenOil}
-        title={`Замена масла: осталось ${fmtKm(oilLeft)} из ${fmtKm(oilInterval)}`}
-        aria-label="Замена масла"
-        className={`flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-1.5 min-h-[60px] rounded-xl hover:bg-[var(--panel2)] active:scale-[0.98] transition-all duration-300 ${
-          isWarmupActive ? 'opacity-0 -translate-y-4 pointer-events-none' : 'opacity-100'
-        }`}
-      >
-        <div className="relative w-10 h-10 shrink-0">
-          <svg className="w-full h-full -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
-            <circle cx="22" cy="22" r="19" fill="none" stroke="var(--track)" strokeWidth="4" pathLength={100} />
-            <circle
-              cx="22"
-              cy="22"
-              r="19"
-              fill="none"
-              stroke={oilColor}
-              strokeWidth="4"
-              strokeLinecap="round"
-              pathLength={100}
-              strokeDasharray={`${oilPct.toFixed(1)} 100`}
-              className="transition-all duration-500"
-            />
-          </svg>
-          <Droplets
-            className="w-5 h-5 absolute inset-0 m-auto transition-colors duration-300"
-            style={{ color: oilColor }}
-          />
-        </div>
-        <div className="flex flex-col flex-1 text-left min-w-0 leading-tight gap-1">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[0.6875rem] uppercase tracking-wider text-[var(--muted)]">Масло</span>
-            <span
-              className="text-[0.625rem] font-medium tabular-nums"
-              style={{ color: oilExpired || oilWarn ? oilColor : 'var(--muted)' }}
-            >
-              {Math.round(oilPct)}%
-            </span>
-          </div>
-          <b
-            className="text-sm md:text-base font-medium tabular-nums truncate"
-            style={oilExpired ? { color: '#ff5a5f' } : undefined}
-          >
-            {oilLeft ? fmtKm(oilLeft) : 'Пора'}
-          </b>
-          <div
-            role="progressbar"
-            aria-label="Остаток ресурса до замены масла"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(oilPct)}
-            className="w-full h-1.5 rounded-full bg-[var(--track)] overflow-hidden"
-          >
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{
-                width: `${oilPct.toFixed(1)}%`,
-                backgroundColor: oilColor,
-              }}
-            />
-          </div>
-        </div>
-      </button>
-
-      {/* Scheduled service */}
-      <button
-        onClick={onOpenSvc}
-        title={`Плановое ТО: осталось ${fmtKm(svcLeft)} из ${fmtKm(svcInterval)}`}
-        aria-label="Плановое ТО"
-        className={`flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-1.5 min-h-[60px] rounded-xl hover:bg-[var(--panel2)] active:scale-[0.98] transition-all duration-300 ${
-          isWarmupActive ? 'opacity-0 -translate-y-4 pointer-events-none' : 'opacity-100'
-        }`}
-      >
-        <div className="relative w-10 h-10 shrink-0">
-          <svg className="w-full h-full -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
-            <circle cx="22" cy="22" r="19" fill="none" stroke="var(--track)" strokeWidth="4" pathLength={100} />
-            <circle
-              cx="22"
-              cy="22"
-              r="19"
-              fill="none"
-              stroke={svcColor}
-              strokeWidth="4"
-              strokeLinecap="round"
-              pathLength={100}
-              strokeDasharray={`${svcPct.toFixed(1)} 100`}
-              className="transition-all duration-500"
-            />
-          </svg>
-          <Wrench
-            className="w-5 h-5 absolute inset-0 m-auto transition-colors duration-300"
-            style={{ color: svcColor }}
-          />
-        </div>
-        <div className="flex flex-col flex-1 text-left min-w-0 leading-tight gap-1">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[0.6875rem] uppercase tracking-wider text-[var(--muted)]">ТО</span>
-            <span
-              className="text-[0.625rem] font-medium tabular-nums"
-              style={{ color: svcExpired || svcWarn ? svcColor : 'var(--muted)' }}
-            >
-              {Math.round(svcPct)}%
-            </span>
-          </div>
-          <b
-            className="text-sm md:text-base font-medium tabular-nums truncate"
-            style={svcExpired ? { color: '#ff5a5f' } : undefined}
-          >
-            {svcLeft ? fmtKm(svcLeft) : 'Пора'}
-          </b>
-          <div
-            role="progressbar"
-            aria-label="Остаток ресурса до планового ТО"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(svcPct)}
-            className="w-full h-1.5 rounded-full bg-[var(--track)] overflow-hidden"
-          >
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{
-                width: `${svcPct.toFixed(1)}%`,
-                backgroundColor: svcColor,
-              }}
-            />
-          </div>
-        </div>
-      </button>
-
-      {/* Tires */}
-      <button
-        onClick={onOpenTire}
-        title={tire.short}
-        aria-label="Замена резины"
-        className={`flex-1 min-w-0 flex items-center gap-2.5 px-2.5 min-h-[56px] rounded-xl hover:bg-[var(--panel2)] active:scale-[0.98] transition-all duration-300 ${
-          isWarmupActive ? 'opacity-0 -translate-y-4 pointer-events-none' : 'opacity-100'
-        }`}
-      >
-        <div className="relative w-10 h-10 shrink-0 grid place-items-center">
-          <Disc
-            className={`w-8 h-8 ${
-              tire.lvl === 'bad' ? 'text-[#ff5a5f]' : tire.lvl === 'warn' ? 'text-[#f0a030]' : 'text-[var(--blue)]'
+      {visibleSlots.map((slot) => {
+        const color =
+          slot.sev === 'bad' ? '#ff5a5f' : slot.sev === 'warn' ? '#f0a030' : 'var(--blue)';
+        const pctClamped = Math.min(100, Math.max(0, slot.pct));
+        return (
+          <button
+            key={slot.key}
+            onClick={slot.onClick}
+            title={slot.title}
+            aria-label={slot.ariaLabel}
+            className={`flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-1.5 min-h-[60px] rounded-xl hover:bg-[var(--panel2)] active:scale-[0.98] transition-all duration-300 ${
+              isWarmupActive ? 'opacity-0 -translate-y-4 pointer-events-none' : 'opacity-100'
             }`}
-          />
-        </div>
-        <div className="flex flex-col text-left min-w-0 leading-tight">
-          <span className="text-[0.6875rem] uppercase tracking-wider text-[var(--muted)]">Резина</span>
-          <b className="text-sm md:text-base font-medium truncate">{tire.label}</b>
-        </div>
-      </button>
+          >
+            <div className="relative w-10 h-10 shrink-0">
+              <svg className="w-full h-full -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+                <circle cx="22" cy="22" r="19" fill="none" stroke="var(--track)" strokeWidth="4" pathLength={100} />
+                <circle
+                  cx="22"
+                  cy="22"
+                  r="19"
+                  fill="none"
+                  stroke={color}
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  pathLength={100}
+                  strokeDasharray={`${pctClamped.toFixed(1)} 100`}
+                  className="transition-all duration-500"
+                />
+              </svg>
+              <MaintenanceIcon
+                icon={slot.icon}
+                className="w-[18px] h-[18px] absolute inset-0 m-auto transition-colors duration-300"
+                style={{ color }}
+              />
+            </div>
+
+            <div className="flex flex-col flex-1 text-left min-w-0 leading-tight gap-1">
+              <div className="flex items-center justify-between gap-1 min-w-0">
+                <span className="text-[0.6875rem] uppercase tracking-wider text-[var(--muted)] truncate">
+                  {slot.label}
+                </span>
+                {slot.subRightText && (
+                  <span
+                    className="text-[0.625rem] font-medium tabular-nums shrink-0"
+                    style={{ color: slot.sev !== 'ok' ? color : 'var(--muted)' }}
+                  >
+                    {slot.subRightText}
+                  </span>
+                )}
+              </div>
+              <b
+                className="text-sm md:text-base font-medium tabular-nums truncate"
+                style={slot.sev === 'bad' ? { color: '#ff5a5f' } : undefined}
+              >
+                {slot.valueText}
+              </b>
+              <div
+                role="progressbar"
+                aria-label={slot.label}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(pctClamped)}
+                className="w-full h-1.5 rounded-full bg-[var(--track)] overflow-hidden"
+              >
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{
+                    width: `${pctClamped.toFixed(1)}%`,
+                    backgroundColor: color,
+                  }}
+                />
+              </div>
+            </div>
+          </button>
+        );
+      })}
 
       {/* Engine Warm-up Thermal Overlay */}
       <button

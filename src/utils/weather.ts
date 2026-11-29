@@ -1,5 +1,6 @@
 import type { AlertItem, CityCoord, MaintenanceConfig, TempUnit, WeatherData } from '../types/launcher';
 import { convTemp, fmtTime, fmtWind, tempUnitLabel } from './format';
+import { evaluateTireSchedule, formatRemainingDaysRu } from './maintenance';
 
 export const WX_CACHE_KEY = 'hu_wx_v1';
 export const DEFAULT_CITY: CityCoord = { n: 'Атырау', la: 47.11, lo: 51.92 };
@@ -253,15 +254,17 @@ export function formatWeatherUpdated(W: WeatherData, failed: boolean): string {
 }
 
 export function getTireInfo(m: MaintenanceConfig, wx: WeatherData | null, wu: TempUnit) {
-  const mo = new Date().getMonth();
-  const inWin = mo === 11 || mo <= 1;
+  const sched = evaluateTireSchedule(m.tireConfig);
+  const inWin = sched.inWinterPeriod;
   const w = !!m.tire;
+  const useWeather = m.tireConfig?.useWeatherHints !== false;
+
   let cur: number | null = null;
   let mean: number | null = null;
   let soon: number | null = null;
   let streak = 0;
 
-  if (wx) {
+  if (wx && useWeather) {
     try {
       const v = getWeatherView(wx);
       cur = v.cur.t;
@@ -283,47 +286,88 @@ export function getTireInfo(m: MaintenanceConfig, wx: WeatherData | null, wu: Te
   const u = tempUnitLabel(wu);
 
   if (!w) {
+    // Currently on summer tires
     if (inWin) {
       lvl = 'bad';
-      hint = 'С 1 декабря по 1 марта зимние шины обязательны — смените резину';
+      hint = `Зимний период (${sched.winterDateText} – ${sched.summerDateText}) — смените резину на зимнюю`;
       short = 'Сезон зимней резины · пора менять';
-    } else if (streak >= 3) {
+    } else if (sched.daysToWinterStart <= 14) {
+      lvl = 'warn';
+      hint = `До обязательной смены на зимнюю (${sched.winterDateText}) осталось ${sched.daysToWinterStart} дн.`;
+      short = `До смены ${formatRemainingDaysRu(sched.daysToWinterStart)}`;
+    } else if (useWeather && streak >= 3) {
       lvl = 'bad';
       hint = `Среднесуточная ниже +${thrWinter} ${u} три дня подряд — пора менять резину на зимнюю`;
       short = 'Холодно · пора на зимнюю резину';
-    } else if ((mean !== null && mean < 7) || (soon !== null && soon < 7)) {
+    } else if (useWeather && ((mean !== null && mean < 7) || (soon !== null && soon < 7))) {
       lvl = 'warn';
       hint = `Среднесуточная ниже +${thrWinter} ${u} — готовьтесь менять резину на зимнюю`;
       short = 'Холодает · пора готовить зимнюю резину';
     } else {
-      hint = 'Температура в норме для летней резины';
+      hint = `Летняя резина · до зимнего сезона (${sched.winterDateText}) ${sched.daysToWinterStart} дн.`;
     }
   } else {
-    if (inWin) {
-      hint = 'Зимний сезон: зимняя резина обязательна до 1 марта';
-    } else if (streak >= 3) {
+    // Currently on winter tires
+    if (!inWin) {
+      lvl = sched.daysToWinterStart > 60 ? 'warn' : 'ok';
+      if (sched.daysToWinterStart <= 14) {
+        hint = `До зимнего сезона (${sched.winterDateText}) ${sched.daysToWinterStart} дн. · можно оставаться на зимней`;
+        lvl = 'ok';
+      } else if (useWeather && streak >= 3) {
+        lvl = 'warn';
+        hint = `Летний период с ${sched.summerDateText}, среднесуточная выше +${thrSummer} ${u} — пора менять резину на летнюю`;
+        short = 'Тепло · пора на летнюю резину';
+      } else {
+        lvl = 'warn';
+        hint = `С ${sched.summerDateText} действует летний сезон — смените резину на летнюю`;
+        short = 'Летний сезон · пора на летнюю';
+      }
+    } else if (sched.daysToSummerStart <= 14) {
       lvl = 'warn';
-      hint = `Среднесуточная выше +${thrSummer} ${u} три дня подряд — можно менять резину на летнюю`;
-      short = 'Тепло · пора на летнюю резину';
+      hint = `До перехода на летнюю резину (${sched.summerDateText}) осталось ${sched.daysToSummerStart} дн.`;
+      short = `До летней ${formatRemainingDaysRu(sched.daysToSummerStart)}`;
     } else {
-      hint = 'Зимняя резина подходит по температуре';
+      hint = `Зимний сезон до ${sched.summerDateText} (осталось ${sched.daysToSummerStart} дн.)`;
     }
   }
 
+  const daysLeft = w
+    ? !inWin
+      ? lvl === 'ok'
+        ? sched.daysToSummerStart
+        : 0
+      : sched.daysToSummerStart
+    : inWin
+    ? 0
+    : sched.daysToWinterStart;
+  const pct =
+    lvl === 'bad'
+      ? 0
+      : !w && inWin
+      ? 0
+      : w && !inWin
+      ? lvl === 'ok'
+        ? 95
+        : 10
+      : sched.periodProgressPct;
+
   const meta: string[] = [];
   if (m.tireTs) meta.push(`Отмечено ${new Date(m.tireTs).toLocaleDateString('ru-RU')}`);
-  meta.push(
-    w
-      ? 'зимняя резина обязательна до 1 марта'
-      : inWin
-      ? 'срок смены резины истёк 1 декабря'
-      : 'срок смены резины: до 1 декабря'
-  );
+  meta.push(sched.ruleLabel);
   if (cur !== null) {
     const tv = convTemp(cur, wu);
     meta.push(`сейчас ~${tv > 0 ? '+' : tv < 0 ? '−' : ''}${Math.abs(tv).toFixed(1)} ${u}`);
   }
   const kmOnSet = Math.max(0, Math.round(m.odo - m.tireAt));
+  const dueText =
+    lvl === 'bad'
+      ? 'Пора!'
+      : daysLeft <= 21
+      ? `${formatRemainingDaysRu(daysLeft)}`
+      : m.tire
+      ? 'Зимняя'
+      : 'Летняя';
+
   return {
     lvl,
     hint,
@@ -331,6 +375,12 @@ export function getTireInfo(m: MaintenanceConfig, wx: WeatherData | null, wu: Te
     meta: meta.join(' · '),
     w,
     label: m.tire ? 'Зимняя' : 'Летняя',
+    daysLeft,
+    pct,
+    dueText,
+    nextDateText: sched.nextTransitionLabel,
+    ruleLabel: sched.ruleLabel,
+    inWinterPeriod: inWin,
   };
 }
 

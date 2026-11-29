@@ -32,6 +32,7 @@ import type { AlertItem, AppId, BuiltinAppId, CustomPidDef, Prefs, TripState, We
 import { fmtDeg, fmtKm, fmtTime, fmtWind, getGreeting, getGreetingIconKey, hexLuminance } from './utils/format';
 import { launchQuickMapApp } from './utils/externalMaps';
 import { CircularKalmanFilter, ScalarKalmanFilter, shortestAngleDiffDeg } from './utils/kalmanFilter';
+import { evaluateCustomMaintenanceItem } from './utils/maintenance';
 import { ACCENTS, FONTS, FONT_SCALE_PRESETS, loadPrefs, loadTrip, normalizeDock, savePrefs, saveTrip } from './utils/storage';
 import {
   DEFAULT_CITY,
@@ -213,7 +214,7 @@ export default function App() {
     const accentHex = ACCENTS[prefs.acc]?.[1] || ACCENTS[0][1];
     root.style.setProperty('--blue', accentHex);
     root.style.setProperty('--onb', hexLuminance(accentHex) > 0.56 ? '#141720' : '#ffffff');
-    root.style.setProperty('--fs', String(FONT_SCALE_PRESETS[prefs.fs]?.scale ?? 1));
+    root.style.setProperty('--fs', String(FONT_SCALE_PRESETS[prefs.fs]?.scale ?? 0.85));
     const ff = FONTS[prefs.ff] || FONTS.oswald;
     root.style.setProperty('--ff', `'${ff}', 'DM Sans', system-ui, sans-serif`);
   }, [resolvedTheme, prefs.acc, prefs.fs, prefs.ff]);
@@ -584,6 +585,28 @@ export default function App() {
     if (tire.lvl !== 'ok') {
       out.push({ sev: tire.lvl, ic: 'tire', t: tire.short || 'Сезонная смена шин', s: tire.hint, src: 'tr' });
     }
+    for (const item of prefs.m.customItems || []) {
+      const ev = evaluateCustomMaintenanceItem(item, prefs.m.odo);
+      if (ev.sev === 'bad') {
+        out.push({
+          sev: 'bad',
+          ic: 'wrench',
+          t: `${item.title}: пора!`,
+          s: ev.subtitle,
+          src: 'sv',
+          k: `custom:${item.id}`,
+        });
+      } else if (ev.sev === 'warn') {
+        out.push({
+          sev: 'warn',
+          ic: 'wrench',
+          t: `Скоро: ${item.title}`,
+          s: `Осталось ${ev.dueText}`,
+          src: 'sv',
+          k: `custom:${item.id}`,
+        });
+      }
+    }
     out.push(...obdManager.getAlerts(prefs.wu));
     const prio = { bad: 0, warn: 1, info: 2, ok: 3 };
     return out.sort((a, b) => prio[a.sev] - prio[b.sev]);
@@ -805,8 +828,11 @@ export default function App() {
     if (alert) {
       if (alert.src === 'wx') setActiveDialog('wx');
       else if (alert.src === 'tr') setActiveDialog('tire');
-      else if (alert.src === 'sv') setActiveDialog(alert.k === 'svc' ? 'svc' : 'oil');
-      else if (alert.src === 'obd') {
+      else if (alert.src === 'sv') {
+        if (alert.k === 'svc') setActiveDialog('svc');
+        else if (alert.k && alert.k.startsWith('custom:')) setActiveDialog(alert.k as ActiveDialogKind);
+        else setActiveDialog('oil');
+      } else if (alert.src === 'obd') {
         if (alert.k === 'tpms') {
           setTpmsOpen(true);
         } else {
@@ -1037,7 +1063,7 @@ export default function App() {
       >
         {/* Left Column: Maintenance + Main Widget (hidden when map is expanded to full width) */}
         {!mapExpanded && (
-          <div className="flex flex-col gap-3 min-h-0">
+          <div className="flex flex-col gap-3 min-h-0 min-w-0">
             <MaintenanceCard
               m={prefs.m}
               wx={wx}
@@ -1048,6 +1074,7 @@ export default function App() {
               onOpenOil={() => setActiveDialog('oil')}
               onOpenSvc={() => setActiveDialog('svc')}
               onOpenTire={() => setActiveDialog('tire')}
+              onOpenCustomItem={(id) => setActiveDialog(`custom:${id}`)}
             />
 
             <WidgetPanel
@@ -1156,14 +1183,7 @@ export default function App() {
           drivingOn={drivingOn}
           androidApps={androidApps}
           androidAppCache={prefs.androidAppCache}
-          onHomeClick={() => {
-            setTelemetryOpen(false);
-            setTpmsOpen(false);
-            setSettingsOpen(false);
-            setAppsOpen(false);
-            setActiveDialog(null);
-            setMapExpanded(false);
-          }}
+          onSettingsClick={() => handleRunApp('set')}
           onRunApp={handleRunApp}
           onReplaceSlot={(slot, appId, androidMeta) => {
             updatePrefs((p) => {
@@ -1385,6 +1405,11 @@ export default function App() {
         onOpenTpms={() => {
           setActiveDialog(null);
           setTpmsOpen(true);
+        }}
+        onOpenMaintSettings={() => {
+          setActiveDialog(null);
+          setSettingsCat('maint');
+          setSettingsOpen(true);
         }}
         onSelectDialog={(d) => setActiveDialog(d)}
         onToast={showToast}

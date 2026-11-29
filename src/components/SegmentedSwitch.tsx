@@ -47,7 +47,7 @@ export function SegmentedSwitch<T extends string | number>({
         disabled ? 'opacity-60 pointer-events-none' : ''
       } ${className}`}
     >
-      <div className={`relative grid grid-flow-col auto-cols-fr items-stretch ${fullWidth ? 'w-full' : ''}`}>
+      <div className="relative grid grid-flow-col auto-cols-fr items-stretch w-full">
         {hasActive && (
           <span
             aria-hidden="true"

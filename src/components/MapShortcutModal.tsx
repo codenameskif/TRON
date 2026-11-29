@@ -336,17 +336,17 @@ export const MapShortcutModal: React.FC<MapShortcutModalProps> = ({
 
   return (
     <div
-      className="anim-backdrop fixed inset-0 z-[75] flex items-center justify-center p-3 md:p-4 bg-black/65 backdrop-blur-sm"
+      className="anim-backdrop fixed inset-0 z-[75] flex items-center justify-center p-2.5 sm:p-4 bg-black/65 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Редактирование виджета карты"
       onClick={onClose}
     >
       <div
-        className="anim-modal w-full max-w-md rounded-2xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="anim-modal w-full max-w-lg max-h-full rounded-2xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--bd)]">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--bd)] shrink-0">
           <div className="flex items-center gap-2">
             <span
               className="w-8 h-8 rounded-xl grid place-items-center text-white"
@@ -368,7 +368,7 @@ export const MapShortcutModal: React.FC<MapShortcutModalProps> = ({
           </button>
         </div>
 
-        <div className="p-4 space-y-4 overflow-y-auto">
+        <div className="flex-1 min-h-0 p-3.5 sm:p-4 space-y-3 overflow-y-auto no-scrollbar">
           {/* Name + Icon */}
           <div className="space-y-2">
             <label className="block text-xs text-[var(--muted)] font-medium">Название кнопки</label>
@@ -524,7 +524,7 @@ export const MapShortcutModal: React.FC<MapShortcutModalProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-[var(--bd)] bg-[var(--panel2)]/40">
+        <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-t border-[var(--bd)] bg-[var(--panel2)]/40 shrink-0">
           {!isNew && canDelete ? (
             <button
               type="button"

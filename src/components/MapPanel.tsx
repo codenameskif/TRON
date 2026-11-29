@@ -329,15 +329,11 @@ const LeafletFallbackMap: React.FC<{
       osmCustomUrl.includes('{x}') &&
       osmCustomUrl.includes('{y}')
   );
-  // Cached offline tiles & CARTO fallback use native CARTO dark tiles only when online CARTO is active
-  const usesNativeDarkTiles =
-    theme === 'dark' && !isOfflineRasterArchive && !offlinePreferCache && !hasCustomUrl;
+  const usesNativeDarkTiles = false;
   const applyDarkTileFilter = theme === 'dark' && !usesNativeDarkTiles;
 
-  // Theme only triggers tile layer rebuild when online CARTO URL needs switching dark_all <-> voyager;
-  // for offline cache, PMTiles, and custom URLs, Day/Night toggles CSS filter instantaneously without reloading tiles!
-  const tileUrlThemeKey =
-    !isOfflineRasterArchive && !offlinePreferCache && !hasCustomUrl ? theme : 'fixed';
+  // For ArcGIS/OSM, offline cache, PMTiles, and custom URLs, Day/Night toggles CSS filter instantaneously without reloading tiles.
+  const tileUrlThemeKey = 'fixed';
 
   useEffect(() => {
     const map = mapRef.current;
@@ -381,12 +377,15 @@ const LeafletFallbackMap: React.FC<{
       return;
     }
 
-    let url =
-      tileUrlThemeKey === 'dark'
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-        : DEFAULT_OFFLINE_RASTER_URL;
-    let subdomains: string[] = ['a', 'b', 'c', 'd'];
-    let attribution = '© OpenStreetMap · CARTO';
+    let url = DEFAULT_OFFLINE_RASTER_URL;
+    let subdomains: string[] = [];
+    let attribution = '© Esri · OpenStreetMap';
+
+    if (osmSource === 'osm') {
+      url = 'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png';
+      subdomains = ['a', 'b', 'c'];
+      attribution = '© OpenStreetMap';
+    }
 
     if (hasCustomUrl) {
       url = osmCustomUrl.replace(/\{apiKey\}|\{apikey\}/g, encodeURIComponent(osmTileKey));

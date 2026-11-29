@@ -57,7 +57,7 @@ export const AppsDrawerModal: React.FC<AppsDrawerModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Все приложения"
-        className="anim-modal w-full max-w-5xl h-[90vh] rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col overflow-hidden"
+        className="anim-modal w-full max-w-5xl h-[92dvh] max-h-full rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--bd)] shrink-0">
@@ -112,18 +112,20 @@ export const AppsDrawerModal: React.FC<AppsDrawerModalProps> = ({
                           <span className="block text-[0.6875rem] text-[var(--muted)] truncate">{info.d}</span>
                         </div>
                       </button>
-                      <button
-                        onClick={() => onTogglePinApp(id)}
-                        title={pinned ? 'Убрать из дока' : 'Закрепить в доке'}
-                        aria-label={pinned ? 'Убрать из дока' : 'Закрепить в доке'}
-                        className={`grid place-items-center min-w-[40px] min-h-[40px] rounded-xl shrink-0 transition-colors ${
-                          pinned
-                            ? 'bg-[var(--blue)] text-[var(--onb)] shadow-sm'
-                            : 'text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]'
-                        }`}
-                      >
-                        {pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
-                      </button>
+                      {id !== 'set' && (
+                        <button
+                          onClick={() => onTogglePinApp(id)}
+                          title={pinned ? 'Убрать из дока' : 'Закрепить в доке'}
+                          aria-label={pinned ? 'Убрать из дока' : 'Закрепить в доке'}
+                          className={`grid place-items-center min-w-[40px] min-h-[40px] rounded-xl shrink-0 transition-colors ${
+                            pinned
+                              ? 'bg-[var(--blue)] text-[var(--onb)] shadow-sm'
+                              : 'text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]'
+                          }`}
+                        >
+                          {pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
+                        </button>
+                      )}
                     </div>
                   );
                 })}
