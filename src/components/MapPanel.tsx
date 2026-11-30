@@ -45,7 +45,6 @@ import {
 } from '../utils/offlineMapService';
 import { computeOsmRoute, searchOsmPlaces, type OsmPlaceResult } from '../utils/osmService';
 import { MapShortcutModal, getShortcutAccent, renderShortcutIcon } from './MapShortcutModal';
-import { MusicBar } from './MusicBar';
 import { OfflineVectorMap } from './OfflineVectorMap';
 import { OpenFreeVectorMap } from './OpenFreeVectorMap';
 
@@ -59,7 +58,6 @@ interface MapPanelProps {
   onUpdateMapSettings?: (next: MapSettingsConfig) => void;
   onUpdateShortcuts: (next: MapShortcut[]) => void;
   onToast?: (msg: string, opts?: { sev?: 'bad' | 'warn' | 'ok' | 'info' }) => void;
-  musicProps: React.ComponentProps<typeof MusicBar>;
   expanded?: boolean;
   onToggleExpand?: () => void;
 }
@@ -112,13 +110,12 @@ function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number)
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-/** Editable quick-destination strip above MusicBar */
+/** Editable quick-destination strip at bottom of map */
 const MapShortcutsStrip: React.FC<{
   shortcuts: MapShortcut[];
   activeShortcutId?: string;
   searchingId: string | null;
   editMode: boolean;
-  musicCollapsed: boolean;
   onToggleEditMode: () => void;
   onTapShortcut: (s: MapShortcut) => void;
   onAddShortcut: () => void;
@@ -127,17 +124,12 @@ const MapShortcutsStrip: React.FC<{
   activeShortcutId,
   searchingId,
   editMode,
-  musicCollapsed,
   onToggleEditMode,
   onTapShortcut,
   onAddShortcut,
 }) => {
   return (
-    <div
-      className={`anim-slide-up anim-delay-2 absolute left-3 right-[62px] z-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 transition-all ${
-        musicCollapsed ? 'bottom-[3.75rem]' : 'bottom-[4.75rem]'
-      }`}
-    >
+    <div className="anim-slide-up anim-delay-2 absolute bottom-3.5 left-3 right-[62px] z-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 transition-all">
       {shortcuts.map((s) => {
         const isActive = activeShortcutId === s.id;
         const isBusy = searchingId === s.id;
@@ -978,7 +970,6 @@ const GoogleMapsInsideProvider: React.FC<{
   gpsPos: { lat: number; lon: number; heading: number | null; live: boolean } | null;
   speedKmh: number;
   shortcuts: MapShortcut[];
-  musicCollapsed: boolean;
   mapSettings: MapSettingsConfig;
   defaultShowTraffic: boolean;
   defaultFollowCar: boolean;
@@ -991,7 +982,6 @@ const GoogleMapsInsideProvider: React.FC<{
   gpsPos,
   speedKmh,
   shortcuts,
-  musicCollapsed,
   mapSettings,
   defaultShowTraffic,
   defaultFollowCar,
@@ -1355,7 +1345,6 @@ const GoogleMapsInsideProvider: React.FC<{
           activeShortcutId={destination?.shortcutId}
           searchingId={searchingShortcutId}
           editMode={editMode}
-          musicCollapsed={musicCollapsed}
           onToggleEditMode={() => setEditMode((v) => !v)}
           onTapShortcut={handleTapShortcut}
           onAddShortcut={handleAddShortcut}
@@ -1363,11 +1352,7 @@ const GoogleMapsInsideProvider: React.FC<{
       )}
 
       {/* Zoom +/-, Traffic toggle & Center GPS */}
-      <div
-        className={`anim-slide-up anim-delay-2 absolute right-3 z-10 flex flex-col gap-2 transition-all ${
-          musicCollapsed ? 'bottom-[3.75rem]' : 'bottom-[4.75rem]'
-        }`}
-      >
+      <div className="anim-slide-up anim-delay-2 absolute bottom-7 right-3 z-10 flex flex-col gap-2 transition-all">
         <div className="flex flex-col rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md backdrop-blur-md overflow-hidden">
           <button
             type="button"
@@ -1525,7 +1510,6 @@ const OfflineLeafletShell: React.FC<{
   gpsPos: { lat: number; lon: number; heading: number | null; live: boolean } | null;
   speedKmh: number;
   shortcuts: MapShortcut[];
-  musicCollapsed: boolean;
   mapSettings: MapSettingsConfig;
   expanded?: boolean;
   offlineArchive: { pmtiles: PMTiles; meta: OfflineMapFileMeta } | null;
@@ -1545,7 +1529,6 @@ const OfflineLeafletShell: React.FC<{
   gpsPos,
   speedKmh,
   shortcuts,
-  musicCollapsed,
   mapSettings,
   expanded,
   offlineArchive,
@@ -1872,7 +1855,6 @@ const OfflineLeafletShell: React.FC<{
           activeShortcutId={destination?.shortcutId}
           searchingId={searchingShortcutId}
           editMode={editMode}
-          musicCollapsed={musicCollapsed}
           onToggleEditMode={() => setEditMode((v) => !v)}
           onTapShortcut={handleTapShortcut}
           onAddShortcut={() =>
@@ -1881,11 +1863,7 @@ const OfflineLeafletShell: React.FC<{
         />
       )}
 
-      <div
-        className={`anim-slide-up anim-delay-2 absolute right-3 z-10 flex flex-col gap-2 transition-all ${
-          musicCollapsed ? 'bottom-[3.75rem]' : 'bottom-[4.75rem]'
-        }`}
-      >
+      <div className="anim-slide-up anim-delay-2 absolute bottom-7 right-3 z-10 flex flex-col gap-2 transition-all">
         <div className="flex flex-col rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md backdrop-blur-md overflow-hidden">
           <button
             type="button"
@@ -1955,11 +1933,9 @@ export const MapPanel: React.FC<MapPanelProps> = ({
   onUpdateMapSettings,
   onUpdateShortcuts,
   onToast,
-  musicProps,
   expanded = false,
   onToggleExpand,
 }) => {
-  const [musicCollapsed, setMusicCollapsed] = useState(false);
   const [providerFailed, setProviderFailed] = useState(false);
   const [vectorFailed, setVectorFailed] = useState(false);
   const [offlineArchive, setOfflineArchive] = useState<{ pmtiles: PMTiles; meta: OfflineMapFileMeta } | null>(null);
@@ -2066,7 +2042,7 @@ export const MapPanel: React.FC<MapPanelProps> = ({
       className={`cockpit-panel-map panel-surface anim-slide-up anim-delay-1 relative overflow-hidden min-h-[360px] h-full bg-[var(--bg)] ${
         expanded ? 'cockpit-map-expanded' : ''
       }`}
-      aria-label="Карта и аудиоплеер"
+      aria-label="Карта"
     >
       {/* Subtle offline vector fallback grid behind map */}
       <div
@@ -2092,7 +2068,6 @@ export const MapPanel: React.FC<MapPanelProps> = ({
             gpsPos={gpsPos}
             speedKmh={speedKmh}
             shortcuts={shortcuts}
-            musicCollapsed={musicCollapsed}
             mapSettings={mapSettings}
             defaultShowTraffic={mapSettings.trafficDefault}
             defaultFollowCar={mapSettings.followCarDefault}
@@ -2108,7 +2083,6 @@ export const MapPanel: React.FC<MapPanelProps> = ({
           gpsPos={gpsPos}
           speedKmh={speedKmh}
           shortcuts={shortcuts}
-          musicCollapsed={musicCollapsed}
           mapSettings={mapSettings}
           expanded={expanded}
           offlineArchive={offlineArchive}
@@ -2176,12 +2150,6 @@ export const MapPanel: React.FC<MapPanelProps> = ({
           <span>{expanded ? 'Свернуть' : 'На всю ширину'}</span>
         </button>
       </div>
-
-      <MusicBar
-        {...musicProps}
-        collapsed={musicCollapsed}
-        onToggleCollapse={() => setMusicCollapsed((v) => !v)}
-      />
     </section>
   );
 };

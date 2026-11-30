@@ -1,9 +1,10 @@
 export type ThemeMode = 'dark' | 'light' | 'auto';
+export type EffectsMode = 'auto' | 'on' | 'off';
 export type FontSizeIdx = 0 | 1 | 2 | 3;
 export type FontFamilyKey = 'oswald' | 'google' | 'noto';
 export type TimeFormatMode = 'auto' | '24' | '12';
 export type TempUnit = 'c' | 'f';
-export type BuiltinAppId = 'map' | 'phone' | 'tel' | 'trip' | 'media' | 'wx' | 'set' | 'apps';
+export type BuiltinAppId = 'map' | 'phone' | 'tel' | 'trip' | 'roadtrip' | 'media' | 'wx' | 'set' | 'apps';
 export type AppId = BuiltinAppId | `pkg:${string}`;
 
 export type WidgetKind = 'speed' | 'rpm' | 'trip' | 'car' | 'eco' | 'weather' | 'music' | 'compass' | 'tpms' | 'oil';
@@ -21,6 +22,14 @@ export type StatusBarIconId =
   | 'fuel'
   | 'coolant'
   | 'voltage'
+  | 'rpm'
+  | 'speed'
+  | 'oilTemp'
+  | 'oilPress'
+  | 'cons'
+  | 'load'
+  | 'iat'
+  | 'outTemp'
   | 'weather'
   | 'maint'
   | 'gsm'
@@ -199,8 +208,26 @@ export interface MapSettingsConfig {
   offlineFile: OfflineMapFileMeta | null;
 }
 
+export type QuickMusicAppTarget =
+  | 'builtin'
+  | 'yandex'
+  | 'spotify'
+  | 'youtube_music'
+  | 'vk_music'
+  | 'apple_music'
+  | 'custom';
+
+export interface MusicSettingsConfig {
+  quickMusicApp: QuickMusicAppTarget;
+  customPackageName?: string;
+  customLabel?: string;
+  interceptSystemMedia?: boolean;
+}
+
 export interface Prefs {
   theme: ThemeMode;
+  effects?: EffectsMode;
+  lastFps?: number | null;
   acc: number;
   bri: number;
   abri: boolean;
@@ -227,7 +254,23 @@ export interface Prefs {
   tpms: TpmsConfig;
   mapShortcuts: MapShortcut[];
   map: MapSettingsConfig;
+  music?: MusicSettingsConfig;
+  roadTrip?: RoadTripConfig;
   androidAppCache?: Record<string, { label: string; icon?: string }>;
+}
+
+export interface RoadTripChecklistItem {
+  id: string;
+  label: string;
+  checked: boolean;
+  custom?: boolean;
+  hintKey?: 'fuel' | 'fluids' | 'tires' | 'docs' | 'safety' | 'offline';
+}
+
+export interface RoadTripConfig {
+  plannedDistanceKm: number;
+  manualFuelPct: number | null;
+  checklist: RoadTripChecklistItem[];
 }
 
 export interface WeatherHour {
@@ -236,6 +279,9 @@ export interface WeatherHour {
   t: number;
   c: number;
   day: boolean;
+  p?: number;
+  w?: number;
+  hmd?: number;
 }
 
 export interface WeatherDay {
@@ -282,6 +328,9 @@ export interface AudioTrack {
   url: string;
   art?: string;
   duration?: number;
+  isExternal?: boolean;
+  sourceApp?: string;
+  sourcePackage?: string;
 }
 
 export interface TripState {

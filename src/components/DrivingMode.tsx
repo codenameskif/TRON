@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Map as MapIcon,
@@ -8,9 +8,6 @@ import {
   ShieldCheck,
   SkipBack,
   SkipForward,
-  Volume1,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import type { ObdStateSnapshot, TempUnit, TimeFormatMode, WeatherData } from '../types/launcher';
@@ -29,13 +26,9 @@ interface DrivingModeProps {
   wx: WeatherData | null;
   music: {
     playing: boolean;
-    volume: number;
-    muted: boolean;
     onTogglePlay: () => void;
     onPrev: () => void;
     onNext: () => void;
-    onSetVolume: (pct: number) => void;
-    onToggleMute: () => void;
   };
   onOpenMap: () => void;
   onUnlockPassenger: () => void;
@@ -59,8 +52,6 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
   const [holdPct, setHoldPct] = useState(0);
   const rafRef = useRef<number | null>(null);
   const startRef = useRef<number>(0);
-  const volTrackRef = useRef<HTMLDivElement | null>(null);
-  const volDraggingRef = useRef(false);
 
   useEffect(() => {
     if (!open) setHoldPct(0);
@@ -68,19 +59,6 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, [open]);
-
-  const updateVolumeFromPointer = useCallback(
-    (clientY: number) => {
-      const el = volTrackRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.height <= 0) return;
-      const ratio = 1 - (clientY - rect.top) / rect.height;
-      const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
-      music.onSetVolume(pct);
-    },
-    [music]
-  );
 
   if (!open) return null;
 
@@ -94,10 +72,8 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
   const rpmPct = rpm !== null ? Math.min(100, (rpm / 7500) * 100) : 0;
 
   const wxView = wx ? getWeatherView(wx) : null;
-  const wxInfo = wxView ? weatherCodeToInfo(wxView.cur.c, wxView.cur.day) : null;
+  const wxInfo = wxView ? weatherCodeToInfo(wxView.cur.c, wxView.cur.day, wxView.cur.w) : null;
   const wxStatus = wxView ? getDrivingWeatherStatus(wxView.cur, wxView.soon) : null;
-
-  const displayVol = music.muted ? 0 : music.volume;
 
   const startHold = () => {
     startRef.current = performance.now();
@@ -228,112 +204,10 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
         </div>
       </div>
 
-      {/* Middle Row: Left Volume Slider + Center Speedometer (never overlaps top/bottom) */}
+      {/* Middle Row: Center Speedometer */}
       <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center">
-        {/* Left Vertical Pill Volume Slider + External Volume Readout */}
-        <div className="absolute left-1 sm:left-2.5 md:left-4 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-2.5">
-          <div
-            ref={volTrackRef}
-            role="slider"
-            aria-label="Регулятор громкости"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={displayVol}
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
-                e.preventDefault();
-                music.onSetVolume(displayVol + 5);
-              } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
-                e.preventDefault();
-                music.onSetVolume(displayVol - 5);
-              }
-            }}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              volDraggingRef.current = true;
-              try {
-                e.currentTarget.setPointerCapture(e.pointerId);
-              } catch {
-                // ignore if unsupported by WebView
-              }
-              updateVolumeFromPointer(e.clientY);
-            }}
-            onPointerMove={(e) => {
-              if (!volDraggingRef.current) return;
-              updateVolumeFromPointer(e.clientY);
-            }}
-            onPointerUp={(e) => {
-              volDraggingRef.current = false;
-              try {
-                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                  e.currentTarget.releasePointerCapture(e.pointerId);
-                }
-              } catch {
-                // ignore
-              }
-            }}
-            onPointerCancel={() => {
-              volDraggingRef.current = false;
-            }}
-            className="relative w-14 sm:w-16 h-[clamp(14rem,52vh,25rem)] rounded-full overflow-hidden cursor-pointer touch-none select-none flex flex-col items-center justify-start pt-3.5 sm:pt-4"
-            style={{
-              backgroundColor: 'rgba(20, 23, 32, 0.92)',
-              border: '1px solid rgba(255, 255, 255, 0.16)',
-              boxShadow: '0 10px 30px rgba(0, 0, 0, 0.55)',
-            }}
-          >
-            {/* Bottom-up Volume Fill (pure CSS without color-mix for full Android WebView compatibility) */}
-            <div
-              className="absolute left-0 right-0 bottom-0 pointer-events-none transition-[height] duration-75"
-              style={{
-                height: `${displayVol}%`,
-                backgroundColor: displayVol === 0 ? 'transparent' : 'var(--blue)',
-                backgroundImage:
-                  displayVol === 0
-                    ? 'none'
-                    : 'linear-gradient(to top, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.26))',
-              }}
-            >
-              {displayVol > 0 && (
-                <span
-                  className="block w-full h-[3px]"
-                  style={{ backgroundColor: 'rgba(255, 255, 255, 0.7)' }}
-                />
-              )}
-            </div>
-
-            {/* Top Speaker Icon (tap to mute/unmute) */}
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={music.onToggleMute}
-              aria-label={music.muted || displayVol === 0 ? 'Включить звук' : 'Убрать звук'}
-              title={music.muted || displayVol === 0 ? 'Включить звук' : 'Убрать звук'}
-              className={`relative z-10 w-10 h-10 grid place-items-center rounded-full transition active:scale-90 ${
-                music.muted || displayVol === 0
-                  ? 'text-[#ff7b7e]'
-                  : 'text-white hover:bg-white/10'
-              }`}
-            >
-              {music.muted || displayVol === 0 ? (
-                <VolumeX className="w-6 h-6" />
-              ) : displayVol <= 40 ? (
-                <Volume1 className="w-6 h-6" />
-              ) : (
-                <Volume2 className="w-6 h-6" />
-              )}
-            </button>
-          </div>
-
-          {/* Separate Numeric Volume Readout Below Pill */}
-          <span className="text-xl sm:text-2xl font-semibold tabular-nums leading-none text-white/90 pointer-events-none select-none">
-            {displayVol}
-          </span>
-        </div>
-
         {/* Center Speed & Telemetry */}
-        <div className="flex flex-col items-center justify-center gap-2 sm:gap-3 px-20 sm:px-28 w-full">
+        <div className="flex flex-col items-center justify-center gap-2 sm:gap-3 px-4 sm:px-8 w-full">
           <div className="text-[clamp(5.25rem,min(18vw,25vh),12rem)] font-medium leading-none tracking-tight tabular-nums">
             {spd}
           </div>

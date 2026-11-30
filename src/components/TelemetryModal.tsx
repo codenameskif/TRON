@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -105,9 +105,17 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
     max: 150,
   });
 
+  const bodyScrollRef = useRef<HTMLDivElement | null>(null);
+
   React.useEffect(() => {
     if (open) setTab(initialTab);
   }, [open, initialTab]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const el = bodyScrollRef.current;
+    if (el) el.scrollTop = 0;
+  }, [open, tab]);
 
   if (!open) return null;
 
@@ -328,7 +336,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div ref={bodyScrollRef} className="flex-1 overflow-y-auto p-5 space-y-5">
           {obd.step >= 0 && obd.step < 5 && (
             <div className="p-4 rounded-2xl bg-[var(--panel2)] flex flex-wrap gap-2 items-center">
               {OB_STEPS.map((st, idx) => (

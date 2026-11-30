@@ -1,13 +1,19 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Activity,
   ArrowUpDown,
   Bell,
   Bluetooth,
   BluetoothConnected,
   BluetoothOff,
   CarBattery,
+  CircleGauge,
   Contrast,
+  Cpu,
+  Droplets,
+  Flame,
   Fuel,
+  Gauge,
   GlobeOff,
   Lock,
   MapPin,
@@ -18,11 +24,13 @@ import {
   SignalMedium,
   SignalZero,
   Thermometer,
+  ThermometerSnowflake,
   Wifi,
   WifiHigh,
   WifiLow,
   WifiOff,
   WifiZero,
+  Wind,
   Wrench,
 } from 'lucide-react';
 import type { AlertItem, Prefs, StatusBarIconId, WeatherData } from '../types/launcher';
@@ -52,6 +60,20 @@ export interface StatusBarConnectionState {
   gpsEnabled?: boolean;
 }
 
+export interface StatusBarObdMetrics {
+  fuel?: number | null;
+  coolant?: number | null;
+  voltage?: number | null;
+  rpm?: number | null;
+  speed?: number | null;
+  oilTemp?: number | null;
+  oilPress?: number | null;
+  cons?: number | null;
+  load?: number | null;
+  iat?: number | null;
+  outTemp?: number | null;
+}
+
 interface StatusBarProps {
   prefs: Prefs;
   now: Date;
@@ -60,6 +82,7 @@ interface StatusBarProps {
   fuelPct: number | null;
   coolantC: number | null;
   voltage: number | null;
+  obdMetrics?: StatusBarObdMetrics;
   alerts: AlertItem[];
   wakeActive: boolean;
   wakeSupported: boolean;
@@ -104,14 +127,61 @@ const GsmSignalIcon: React.FC<{ connected: boolean; level?: number; className?: 
   return <SignalZero className={className} />;
 };
 
+const StatusBarClock: React.FC<{
+  dt: number;
+  clk: number;
+  sc: number;
+  tf: Prefs['tf'];
+}> = React.memo(({ dt, clk, sc, tf }) => {
+  const [clockNow, setClockNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    if (!clk && dt === 3) return;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      const d = new Date();
+      setClockNow(d);
+      const delay = sc && clk ? 1000 - d.getMilliseconds() : (60 - d.getSeconds()) * 1000 - d.getMilliseconds() + 20;
+      timerId = setTimeout(schedule, Math.max(250, delay));
+    };
+    const initialDelay = sc && clk ? 1000 - clockNow.getMilliseconds() : (60 - clockNow.getSeconds()) * 1000 - clockNow.getMilliseconds() + 20;
+    timerId = setTimeout(schedule, Math.max(250, initialDelay));
+    const onVis = () => {
+      if (document.visibilityState === 'visible') setClockNow(new Date());
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      if (timerId) clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dt, clk, sc]);
+
+  const iso = `${clockNow.getFullYear()}-${String(clockNow.getMonth() + 1).padStart(2, '0')}-${String(clockNow.getDate()).padStart(2, '0')}`;
+  const weekday = clockNow.toLocaleDateString('ru-RU', { weekday: 'long' });
+
+  const dateTimeParts: string[] = [];
+  if (dt === 0 || dt === 2) dateTimeParts.push(iso);
+  if (dt === 0 || dt === 1) dateTimeParts.push(weekday);
+  if (clk) dateTimeParts.push(fmtTime(clockNow, tf, !!sc));
+
+  if (dateTimeParts.length === 0) return null;
+  return (
+    <span className="text-sm md:text-lg font-medium tracking-tight tabular-nums whitespace-nowrap text-[var(--text)] shrink-0">
+      {dateTimeParts.join(' ')}
+    </span>
+  );
+});
+
 export const StatusBar: React.FC<StatusBarProps> = ({
   prefs,
-  now,
+  now: _now,
   wx,
   cityLabel,
   fuelPct,
   coolantC,
   voltage,
+  obdMetrics,
   alerts,
   wakeActive,
   wakeSupported,
@@ -129,16 +199,9 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   onClickGps,
 }) => {
   const st = prefs.st;
-  const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const weekday = now.toLocaleDateString('ru-RU', { weekday: 'long' });
-
-  const dateTimeParts: string[] = [];
-  if (st.dt === 0 || st.dt === 2) dateTimeParts.push(iso);
-  if (st.dt === 0 || st.dt === 1) dateTimeParts.push(weekday);
-  if (st.clk) dateTimeParts.push(fmtTime(now, prefs.tf, !!st.sc));
 
   const wxView = wx ? getWeatherView(wx) : null;
-  const wxInfo = wxView ? weatherCodeToInfo(wxView.cur.c, wxView.cur.day) : null;
+  const wxInfo = wxView ? weatherCodeToInfo(wxView.cur.c, wxView.cur.day, wxView.cur.w) : null;
 
   const hasBadAlert = alerts.some((a) => a.sev === 'bad');
   const alertState = hasBadAlert ? 'bad' : alerts.length ? 'warn' : null;
@@ -178,7 +241,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             aria-label="Погода"
             className="flex items-center gap-1.5 min-h-[38px] px-2 rounded-xl hover:bg-[var(--panel2)] transition-colors whitespace-nowrap shrink-0"
           >
-            <WxIcon kind={wxInfo ? wxInfo[0] : 'cl'} className="w-5 h-5 md:w-6 md:h-6 shrink-0" />
+            <WxIcon kind={wxInfo ? wxInfo[0] : 'cl'} animated={false} strokeWidth={2} className="w-5 h-5 md:w-6 md:h-6 shrink-0" />
             <span className="text-sm md:text-base tabular-nums font-medium text-[var(--text)]">
               {wxView ? fmtDeg(wxView.cur.t, prefs.wu, true) : '—'}
             </span>
@@ -241,6 +304,150 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             </b>
           </button>
         );
+
+      case 'rpm': {
+        const rpmVal = obdMetrics?.rpm ?? null;
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenTelemetry}
+            title="Обороты двигателя (OBD)"
+            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+          >
+            <Gauge className="w-4 h-4 shrink-0" />
+            <b className={`font-medium ${rpmVal !== null && rpmVal > 6000 ? 'text-[#ff5a5f]' : 'text-[var(--text)]'}`}>
+              {rpmVal !== null ? `${Math.round(rpmVal)} об` : '— об'}
+            </b>
+          </button>
+        );
+      }
+
+      case 'speed': {
+        const spdVal = obdMetrics?.speed ?? null;
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenTelemetry}
+            title="Скорость по ЭБУ (OBD)"
+            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+          >
+            <CircleGauge className="w-4 h-4 shrink-0" />
+            <b className="font-medium text-[var(--text)]">
+              {spdVal !== null ? `${Math.round(spdVal)} км/ч` : '— км/ч'}
+            </b>
+          </button>
+        );
+      }
+
+      case 'oilTemp': {
+        const oilVal = obdMetrics?.oilTemp ?? null;
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenTelemetry}
+            title="Температура масла (OBD)"
+            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+          >
+            <Droplets className="w-4 h-4 shrink-0" />
+            <b className={`font-medium ${oilVal !== null && oilVal > 125 ? 'text-[#ff5a5f]' : 'text-[var(--text)]'}`}>
+              {oilVal !== null ? `${Math.round(convTemp(oilVal, prefs.wu))}${tempUnitLabel(prefs.wu)}` : '—°'}
+            </b>
+          </button>
+        );
+      }
+
+      case 'oilPress': {
+        const oilpVal = obdMetrics?.oilPress ?? null;
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenTelemetry}
+            title="Давление масла (OBD)"
+            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+          >
+            <Activity className="w-4 h-4 shrink-0" />
+            <b className={`font-medium ${oilpVal !== null && oilpVal < 1.0 ? 'text-[#ff5a5f]' : 'text-[var(--text)]'}`}>
+              {oilpVal !== null ? `${oilpVal.toFixed(1)} бар` : '— бар'}
+            </b>
+          </button>
+        );
+      }
+
+      case 'cons': {
+        const consVal = obdMetrics?.cons ?? null;
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenTelemetry}
+            title="Мгновенный расход (OBD)"
+            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+          >
+            <Flame className="w-4 h-4 shrink-0" />
+            <b className="font-medium text-[var(--text)]">
+              {consVal !== null ? `${consVal.toFixed(1)} л` : '— л'}
+            </b>
+          </button>
+        );
+      }
+
+      case 'load': {
+        const loadVal = obdMetrics?.load ?? null;
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenTelemetry}
+            title="Нагрузка двигателя (OBD)"
+            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+          >
+            <Cpu className="w-4 h-4 shrink-0" />
+            <b className={`font-medium ${loadVal !== null && loadVal > 90 ? 'text-[#f5c02e]' : 'text-[var(--text)]'}`}>
+              {loadVal !== null ? `${Math.round(loadVal)}%` : '—%'}
+            </b>
+          </button>
+        );
+      }
+
+      case 'iat': {
+        const iatVal = obdMetrics?.iat ?? null;
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenTelemetry}
+            title="Температура воздуха на впуске (OBD)"
+            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+          >
+            <Wind className="w-4 h-4 shrink-0" />
+            <b className="font-medium text-[var(--text)]">
+              {iatVal !== null ? `${Math.round(convTemp(iatVal, prefs.wu))}${tempUnitLabel(prefs.wu)}` : '—°'}
+            </b>
+          </button>
+        );
+      }
+
+      case 'outTemp': {
+        const outVal = obdMetrics?.outTemp ?? null;
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={onOpenTelemetry}
+            title="Температура снаружи по ЭБУ (OBD)"
+            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+          >
+            <ThermometerSnowflake className="w-4 h-4 shrink-0" />
+            <b className="font-medium text-[var(--text)]">
+              {outVal !== null ? `${Math.round(convTemp(outVal, prefs.wu))}${tempUnitLabel(prefs.wu)}` : '—°'}
+            </b>
+          </button>
+        );
+      }
 
       case 'maint':
         return (
@@ -465,11 +672,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       role="group"
       aria-label="Строка состояния"
     >
-      {dateTimeParts.length > 0 && (
-        <span className="text-sm md:text-lg font-medium tracking-tight tabular-nums whitespace-nowrap text-[var(--text)] shrink-0">
-          {dateTimeParts.join(' ')}
-        </span>
-      )}
+      <StatusBarClock dt={st.dt} clk={st.clk} sc={st.sc} tf={prefs.tf} />
 
       <div className="flex items-center gap-1 md:gap-1.5 ml-auto min-w-0 overflow-x-auto no-scrollbar">
         {iconOrder.filter((id) => !hiddenSet.has(id)).map((id) => renderIconItem(id))}

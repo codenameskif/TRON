@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { syncAndroidVolume } from '../services/androidBridge';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ExternalMediaSessionState,
+  controlExternalMedia,
+  getExternalMediaState,
+  isAndroidApk,
+  openExternalMediaApp,
+  openExternalMediaListenerSettings,
+  seekExternalMedia,
+  syncAndroidVolume,
+} from '../services/androidBridge';
 import type { AudioTrack } from '../types/launcher';
 
 const VOLUME_STORAGE_KEY = 'hu_vol_v1';
@@ -106,8 +115,12 @@ async function parseAudioFile(file: File): Promise<AudioTrack> {
   };
 }
 
-export function useCarAudio() {
+export function useCarAudio(options?: { interceptSystemMedia?: boolean }) {
+  const interceptEnabled = options?.interceptSystemMedia !== false;
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const sourceConnectedRef = useRef(false);
   const [queue, setQueue] = useState<AudioTrack[]>([]);
   const [idx, setIdx] = useState(-1);
   const [playing, setPlaying] = useState(false);
@@ -116,6 +129,39 @@ export function useCarAudio() {
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState<'none' | 'all' | 'one'>('all');
   const [{ volume, muted }, setVolState] = useState(() => loadSavedVolume());
+  const [extMedia, setExtMedia] = useState<ExternalMediaSessionState | null>(() =>
+    interceptEnabled && isAndroidApk() ? getExternalMediaState() : null
+  );
+
+  const ensureAnalyser = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || typeof window === 'undefined') return;
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new AudioCtx();
+      }
+      const ctx = audioCtxRef.current;
+      if (!analyserRef.current) {
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 128;
+        analyser.smoothingTimeConstant = 0.78;
+        analyserRef.current = analyser;
+      }
+      if (!sourceConnectedRef.current && analyserRef.current) {
+        const src = ctx.createMediaElementSource(audio);
+        src.connect(analyserRef.current);
+        analyserRef.current.connect(ctx.destination);
+        sourceConnectedRef.current = true;
+      }
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+    } catch {
+      // Fall back to unrouted HTMLAudioElement playback if Web Audio is restricted
+    }
+  }, []);
 
   const queueRef = useRef(queue);
   const idxRef = useRef(idx);
@@ -125,6 +171,40 @@ export function useCarAudio() {
   idxRef.current = idx;
   shuffleRef.current = shuffle;
   repeatRef.current = repeat;
+
+  const lastExtJsonRef = useRef<string>('');
+
+  const refreshExternalMedia = useCallback(() => {
+    if (!interceptEnabled || !isAndroidApk()) {
+      if (lastExtJsonRef.current !== '') {
+        lastExtJsonRef.current = '';
+        setExtMedia(null);
+      }
+      return;
+    }
+    const next = getExternalMediaState();
+    const serialized = next ? JSON.stringify(next) : '';
+    if (serialized === lastExtJsonRef.current) return;
+    lastExtJsonRef.current = serialized;
+    setExtMedia(next);
+  }, [interceptEnabled]);
+
+  useEffect(() => {
+    if (!interceptEnabled || !isAndroidApk()) {
+      setExtMedia(null);
+      return;
+    }
+    refreshExternalMedia();
+    const id = setInterval(refreshExternalMedia, 700);
+    const onFocus = () => refreshExternalMedia();
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [interceptEnabled, refreshExternalMedia]);
 
   const revokeTracks = useCallback((tracks: AudioTrack[]) => {
     tracks.forEach((t) => {
@@ -156,9 +236,14 @@ export function useCarAudio() {
       }
     }
     if (autoplay) {
+      if (interceptEnabled && isAndroidApk()) {
+        const curExt = getExternalMediaState();
+        if (curExt?.playing) controlExternalMedia('pause');
+      }
+      ensureAnalyser();
       audio.play().catch(() => {});
     }
-  }, []);
+  }, [ensureAnalyser, interceptEnabled]);
 
   const step = useCallback(
     (delta: number) => {
@@ -248,6 +333,12 @@ export function useCarAudio() {
       audio.removeEventListener('timeupdate', onTime);
       audio.removeEventListener('ended', onEnded);
       revokeTracks(queueRef.current);
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+        analyserRef.current = null;
+        sourceConnectedRef.current = false;
+      }
     };
   }, [revokeTracks, step]);
 
@@ -307,24 +398,112 @@ export function useCarAudio() {
     [loadTrack, revokeTracks]
   );
 
+  const localCurrentTrack = idx >= 0 && idx < queue.length ? queue[idx] : null;
+
+  const useExternal = Boolean(
+    interceptEnabled &&
+      !playing &&
+      extMedia &&
+      (extMedia.hasSession || (extMedia.isMusicActive && !localCurrentTrack))
+  );
+
+  const externalTrack: AudioTrack | null = useMemo(() => {
+    if (!useExternal || !extMedia) return null;
+    if (extMedia.hasSession) {
+      return {
+        id: `ext:${extMedia.packageName || 'sys'}:${extMedia.title || extMedia.appLabel || 'media'}`,
+        title: extMedia.title || extMedia.appLabel || 'Внешний плеер',
+        artist: extMedia.artist || extMedia.appLabel || 'Музыка / Радио',
+        album: extMedia.album || '',
+        url: '',
+        art: extMedia.art,
+        duration: extMedia.durationSec,
+        isExternal: true,
+        sourceApp: extMedia.appLabel || extMedia.packageName || 'Android',
+        sourcePackage: extMedia.packageName,
+      };
+    }
+    return {
+      id: 'ext:active-audio',
+      title: 'Системное аудио / Радио',
+      artist: 'Выдайте доступ к уведомлениям для названий',
+      album: '',
+      url: '',
+      isExternal: true,
+      sourceApp: 'Android Audio',
+    };
+  }, [useExternal, extMedia]);
+
+  const effectiveTrack = useExternal ? externalTrack : localCurrentTrack;
+  const effectivePlaying = useExternal ? Boolean(extMedia?.playing) : playing;
+  const effectiveTime = useExternal ? extMedia?.positionSec || 0 : currentTime;
+  const effectiveDuration = useExternal ? extMedia?.durationSec || 0 : duration;
+  const effectiveProgressPct =
+    effectiveDuration > 0 ? Math.min(100, (effectiveTime / effectiveDuration) * 100) : 0;
+
   const toggle = useCallback(() => {
+    if (useExternal) {
+      const ok = controlExternalMedia('toggle');
+      setTimeout(refreshExternalMedia, 140);
+      return ok;
+    }
     const audio = audioRef.current;
     if (!audio || !queueRef.current.length) {
+      if (interceptEnabled && isAndroidApk() && extMedia?.isMusicActive) {
+        const ok = controlExternalMedia('toggle');
+        setTimeout(refreshExternalMedia, 140);
+        return ok;
+      }
       pickFiles(false);
       return false;
     }
-    if (audio.paused) audio.play().catch(() => {});
-    else audio.pause();
+    if (audio.paused) {
+      if (interceptEnabled && isAndroidApk() && extMedia?.playing) {
+        controlExternalMedia('pause');
+      }
+      ensureAnalyser();
+      audio.play().catch(() => {});
+    } else {
+      audio.pause();
+    }
     return true;
-  }, [pickFiles]);
+  }, [ensureAnalyser, extMedia?.isMusicActive, extMedia?.playing, interceptEnabled, pickFiles, refreshExternalMedia, useExternal]);
 
-  const seekToRatio = useCallback((ratio: number) => {
-    const audio = audioRef.current;
-    if (!audio || !audio.duration || !Number.isFinite(audio.duration)) return;
-    const r = Math.max(0, Math.min(1, ratio));
-    audio.currentTime = r * audio.duration;
-    setCurrentTime(audio.currentTime);
-  }, []);
+  const prev = useCallback(() => {
+    if (useExternal) {
+      controlExternalMedia('prev');
+      setTimeout(refreshExternalMedia, 180);
+      return;
+    }
+    step(-1);
+  }, [refreshExternalMedia, step, useExternal]);
+
+  const next = useCallback(() => {
+    if (useExternal) {
+      controlExternalMedia('next');
+      setTimeout(refreshExternalMedia, 180);
+      return;
+    }
+    step(1);
+  }, [refreshExternalMedia, step, useExternal]);
+
+  const seekToRatio = useCallback(
+    (ratio: number) => {
+      const r = Math.max(0, Math.min(1, ratio));
+      if (useExternal) {
+        if (effectiveDuration > 0) {
+          seekExternalMedia(r * effectiveDuration);
+          setTimeout(refreshExternalMedia, 140);
+        }
+        return;
+      }
+      const audio = audioRef.current;
+      if (!audio || !audio.duration || !Number.isFinite(audio.duration)) return;
+      audio.currentTime = r * audio.duration;
+      setCurrentTime(audio.currentTime);
+    },
+    [effectiveDuration, refreshExternalMedia, useExternal]
+  );
 
   const removeTrack = useCallback(
     (trackId: string) => {
@@ -353,31 +532,46 @@ export function useCarAudio() {
     [loadTrack, playing, revokeTracks]
   );
 
-  const currentTrack = idx >= 0 && idx < queue.length ? queue[idx] : null;
-  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const getFrequencyData = useCallback((out: Uint8Array<ArrayBuffer>): boolean => {
+    const analyser = analyserRef.current;
+    if (!analyser || audioCtxRef.current?.state !== 'running') return false;
+    try {
+      analyser.getByteFrequencyData(out);
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
 
   return {
     queue,
     idx,
-    currentTrack,
-    playing,
-    currentTime,
-    duration,
-    progressPct,
+    currentTrack: effectiveTrack,
+    playing: effectivePlaying,
+    currentTime: effectiveTime,
+    duration: effectiveDuration,
+    progressPct: effectiveProgressPct,
     shuffle,
     repeat,
     volume,
     muted,
+    isExternal: useExternal,
+    externalState: extMedia,
+    hasMediaPermission: extMedia ? extMedia.hasPermission : false,
     setVolume,
     toggleMute,
     setShuffle,
     cycleRepeat: () => setRepeat((r) => (r === 'all' ? 'one' : r === 'one' ? 'none' : 'all')),
     pickFiles,
     toggle,
-    prev: () => step(-1),
-    next: () => step(1),
+    prev,
+    next,
     playIndex: (i: number) => loadTrack(i, true),
     seekToRatio,
     removeTrack,
+    openSourceApp: openExternalMediaApp,
+    grantMediaAccess: openExternalMediaListenerSettings,
+    refreshExternalMedia,
+    getFrequencyData,
   };
 }

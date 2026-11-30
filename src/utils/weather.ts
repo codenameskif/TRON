@@ -36,21 +36,40 @@ export const OFFLINE_CITIES: [string, number, number, string][] = [
   ['Пекин', 39.9, 116.41, 'Китай'],
 ];
 
-export type WxIconKey = 'sun' | 'pc' | 'cl' | 'rn' | 'mn' | 'cm' | 'fg' | 'sn' | 'th';
+export type WxIconKey =
+  | 'sun'
+  | 'mn'
+  | 'pc'
+  | 'cm'
+  | 'cl'
+  | 'fg'
+  | 'dz'
+  | 'rn'
+  | 'hr'
+  | 'sr'
+  | 'mr'
+  | 'fr'
+  | 'sn'
+  | 'hs'
+  | 'th'
+  | 'wd';
 
-export function weatherCodeToInfo(c: number, isDay: boolean): [WxIconKey, string] {
-  if (c === 0) return [isDay ? 'sun' : 'mn', 'Ясно'];
-  if (c === 1) return [isDay ? 'sun' : 'mn', 'Малооблачно'];
+export function weatherCodeToInfo(c: number, isDay: boolean, windMs?: number): [WxIconKey, string] {
+  const isWindy = windMs !== undefined && windMs >= 13;
+  if (c === 0) return [isWindy ? 'wd' : isDay ? 'sun' : 'mn', isWindy ? 'Ясно · ветрено' : 'Ясно'];
+  if (c === 1) return [isWindy ? 'wd' : isDay ? 'pc' : 'cm', isWindy ? 'Малооблачно · ветрено' : 'Малооблачно'];
   if (c === 2) return [isDay ? 'pc' : 'cm', 'Переменная облачность'];
-  if (c === 3) return ['cl', 'Пасмурно'];
+  if (c === 3) return [isWindy ? 'wd' : 'cl', isWindy ? 'Пасмурно · ветрено' : 'Пасмурно'];
   if (c === 45 || c === 48) return ['fg', 'Туман'];
-  if (c >= 51 && c <= 55) return ['rn', 'Морось'];
-  if (c === 56 || c === 57 || c === 66 || c === 67) return ['rn', 'Ледяной дождь'];
-  if (c >= 61 && c <= 63) return ['rn', 'Дождь'];
-  if (c === 65) return ['rn', 'Сильный дождь'];
-  if (c >= 71 && c <= 77) return ['sn', 'Снег'];
-  if (c === 85 || c === 86) return ['sn', 'Снегопад'];
-  if (c >= 80 && c <= 82) return ['rn', 'Ливень'];
+  if (c >= 51 && c <= 55) return ['dz', 'Морось'];
+  if (c === 56 || c === 57 || c === 66 || c === 67) return ['fr', 'Ледяной дождь'];
+  if (c >= 61 && c <= 63) return [windMs !== undefined && windMs >= 11 ? 'hr' : 'rn', 'Дождь'];
+  if (c === 65) return ['hr', 'Сильный дождь'];
+  if (c >= 71 && c <= 73) return ['sn', 'Снег'];
+  if (c === 75 || c === 77 || c === 85 || c === 86) return ['hs', c === 77 ? 'Снежные зёрна' : 'Снегопад'];
+  if (c === 80 || c === 81) return [windMs !== undefined && windMs >= 11 ? 'hr' : isDay ? 'sr' : 'mr', 'Ливень'];
+  if (c === 82) return ['hr', 'Сильный ливень'];
+  if (c === 96 || c === 99) return ['fr', 'Гроза с градом'];
   if (c >= 95) return ['th', 'Гроза'];
   return ['cl', 'Облачно'];
 }
@@ -401,6 +420,9 @@ export async function fetchOpenMeteo(c: CityCoord): Promise<WeatherData> {
       temperature_2m: number[];
       weather_code: number[];
       is_day: number[];
+      precipitation?: number[];
+      wind_speed_10m?: number[];
+      relative_humidity_2m?: number[];
     };
     daily: {
       time: string[];
@@ -412,7 +434,7 @@ export async function fetchOpenMeteo(c: CityCoord): Promise<WeatherData> {
     };
   }
   const j = await fetchJson<ApiResp>(
-    `https://api.open-meteo.com/v1/forecast?latitude=${c.la}&longitude=${c.lo}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&hourly=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&wind_speed_unit=ms&timezone=auto&past_days=3&forecast_days=6`,
+    `https://api.open-meteo.com/v1/forecast?latitude=${c.la}&longitude=${c.lo}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&hourly=temperature_2m,weather_code,is_day,precipitation,wind_speed_10m,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&wind_speed_unit=ms&timezone=auto&past_days=3&forecast_days=6`,
     9000
   );
   const cu = j.current;
@@ -441,6 +463,9 @@ export async function fetchOpenMeteo(c: CityCoord): Promise<WeatherData> {
       t: hr.temperature_2m[i0 + k],
       c: hr.weather_code[i0 + k],
       day: !!hr.is_day[i0 + k],
+      p: hr.precipitation?.[i0 + k],
+      w: hr.wind_speed_10m?.[i0 + k],
+      hmd: hr.relative_humidity_2m?.[i0 + k],
     })),
     days: j.daily.time.map((d, k) => ({
       d,

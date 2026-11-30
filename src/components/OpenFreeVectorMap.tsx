@@ -515,6 +515,8 @@ export const OpenFreeVectorMap: React.FC<{
     try {
       ensureMapLibreWorkerUrl();
       const initialBearing = view3D && gpsLive && speedKmh > 3 ? heading : 0;
+      const isCoarsePointer =
+        typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
       map = new MapLibreMap({
         container: el,
         style: buildOpenFreeMapStyle(theme),
@@ -525,6 +527,7 @@ export const OpenFreeVectorMap: React.FC<{
         maxPitch: 65,
         dragRotate: true,
         touchPitch: true,
+        pixelRatio: Math.min(window.devicePixelRatio || 1, isCoarsePointer ? 1.4 : 2),
         attributionControl: false,
       });
     } catch {
@@ -714,12 +717,20 @@ export const OpenFreeVectorMap: React.FC<{
 
     if (followCar && !destination && Date.now() >= viewTransitionUntilRef.current) {
       const is3D = view3DRef.current;
-      map.easeTo({
-        center: [activeLon, activeLat],
-        pitch: is3D ? 52 : 0,
-        ...(is3D && gpsLive && speedKmh > 3 ? { bearing: heading } : {}),
-        duration: 380,
-      });
+      const curCenter = map.getCenter();
+      const targetBearing = is3D && gpsLive && speedKmh > 3 ? heading : map.getBearing();
+      const posMoved =
+        Math.abs(curCenter.lat - activeLat) > 0.00001 ||
+        Math.abs(curCenter.lng - activeLon) > 0.00001;
+      const bearingMoved = Math.abs(shortestAngleDelta(map.getBearing(), targetBearing)) > 0.8;
+      if (posMoved || bearingMoved) {
+        map.easeTo({
+          center: [activeLon, activeLat],
+          pitch: is3D ? 52 : 0,
+          ...(is3D && gpsLive && speedKmh > 3 ? { bearing: heading } : {}),
+          duration: 380,
+        });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeLat, activeLon, heading, speedKmh, gpsLive, followCar, destination]);

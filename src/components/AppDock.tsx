@@ -16,7 +16,9 @@ import {
   Smartphone,
 } from 'lucide-react';
 import type { AndroidAppInfo } from '../services/androidBridge';
-import type { AppId, BuiltinAppId } from '../types/launcher';
+import type { AppId, BuiltinAppId, MapSettingsConfig, MusicSettingsConfig } from '../types/launcher';
+import { getQuickMapOption } from '../utils/externalMaps';
+import { getQuickMusicLabel } from '../utils/externalMusic';
 import { APP_CATALOG, isBuiltinAppId } from '../utils/storage';
 
 interface AppDockProps {
@@ -25,10 +27,13 @@ interface AppDockProps {
   drivingOn: boolean;
   androidApps?: AndroidAppInfo[];
   androidAppCache?: Record<string, { label: string; icon?: string }>;
+  mapSettings?: MapSettingsConfig;
+  musicSettings?: MusicSettingsConfig;
   onSettingsClick: () => void;
   onRunApp: (id: AppId, androidMeta?: AndroidAppInfo) => void;
   onReplaceSlot: (slot: number, id: AppId, androidMeta?: AndroidAppInfo) => void;
   onUnpinSlot: (slot: number) => void;
+  onConfigureQuickLaunch?: (id: 'map' | 'media') => void;
 }
 
 export function renderAppIcon(id: AppId, className = 'w-7 h-7 lg:w-8 lg:h-8', customIcon?: string) {
@@ -49,6 +54,8 @@ export function renderAppIcon(id: AppId, className = 'w-7 h-7 lg:w-8 lg:h-8', cu
       return <Gauge className={className} />;
     case 'trip':
       return <Route className={className} />;
+    case 'roadtrip':
+      return <Compass className={className} />;
     case 'media':
       return <Music className={className} />;
     case 'wx':
@@ -66,10 +73,13 @@ export const AppDock: React.FC<AppDockProps> = ({
   drivingOn,
   androidApps = [],
   androidAppCache = {},
+  mapSettings,
+  musicSettings,
   onSettingsClick,
   onRunApp,
   onReplaceSlot,
   onUnpinSlot,
+  onConfigureQuickLaunch,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [quickMenu, setQuickMenu] = useState<{ slot: number; appId: AppId; left: number; bottom: number } | null>(null);
@@ -79,7 +89,14 @@ export const AppDock: React.FC<AppDockProps> = ({
 
   const resolveAppMeta = (id: AppId): { n: string; d: string; ok?: boolean; icon?: string } => {
     if (isBuiltinAppId(id)) {
-      return APP_CATALOG[id];
+      const base = APP_CATALOG[id];
+      if (id === 'map' && mapSettings) {
+        return { ...base, n: `Карты · ${getQuickMapOption(mapSettings.quickMapApp).label}` };
+      }
+      if (id === 'media') {
+        return { ...base, n: `Музыка · ${getQuickMusicLabel(musicSettings)}` };
+      }
+      return base;
     }
     const pkg = id.slice(4);
     const live = androidApps.find((a) => a.packageName === pkg);
@@ -226,6 +243,24 @@ export const AppDock: React.FC<AppDockProps> = ({
             className="anim-popover fixed z-50 w-60 p-1.5 rounded-2xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col"
           >
             <div className="px-3.5 py-2 text-xs text-[var(--muted)] truncate">{resolveAppMeta(quickMenu.appId).n}</div>
+            {onConfigureQuickLaunch && (quickMenu.appId === 'media' || quickMenu.appId === 'map') && (
+              <button
+                role="menuitem"
+                onClick={() => {
+                  const target = quickMenu.appId as 'map' | 'media';
+                  setQuickMenu(null);
+                  onConfigureQuickLaunch(target);
+                }}
+                className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm hover:bg-[var(--panel2)] text-left"
+              >
+                {quickMenu.appId === 'media' ? (
+                  <Music className="w-4 h-4 text-[var(--blue)]" />
+                ) : (
+                  <MapIcon className="w-4 h-4 text-[var(--blue)]" />
+                )}
+                {quickMenu.appId === 'media' ? 'Какой плеер открывать' : 'Какую карту открывать'}
+              </button>
+            )}
             <button
               role="menuitem"
               onClick={() => {

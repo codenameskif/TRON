@@ -2,10 +2,13 @@ import React from 'react';
 import {
   CheckCircle2,
   Disc,
+  Droplets,
   Gauge,
   RefreshCw,
   RotateCcw,
   Settings,
+  Thermometer,
+  Wind,
   Wrench,
   X,
 } from 'lucide-react';
@@ -36,6 +39,7 @@ interface DialogsProps {
   onOpenTelemetryDtc: () => void;
   onOpenTpms: () => void;
   onOpenMaintSettings?: () => void;
+  onOpenRoadTrip?: () => void;
   onSelectDialog: (d: ActiveDialogKind) => void;
   onToast: (msg: string, opts?: { sev?: 'bad' | 'warn' | 'ok' | 'info' }) => void;
 }
@@ -55,6 +59,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
   onOpenTelemetryDtc,
   onOpenTpms,
   onOpenMaintSettings,
+  onOpenRoadTrip,
   onSelectDialog,
   onToast,
 }) => {
@@ -95,7 +100,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
 
   if (dialog === 'wx') {
     const view = wx ? getWeatherView(wx) : null;
-    const info = view ? weatherCodeToInfo(view.cur.c, view.cur.day) : null;
+    const info = view ? weatherCodeToInfo(view.cur.c, view.cur.day, view.cur.w) : null;
     const warns = view ? getWeatherWarnings(view.cur, view.soon) : [];
     return wrap(
       wx ? `Погода · ${wx.city}` : 'Погода',
@@ -114,16 +119,25 @@ export const Dialogs: React.FC<DialogsProps> = ({
           <>
             <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-[var(--panel2)]">
               <div className="flex items-center gap-3 min-w-0">
-                <WxIcon kind={info[0]} className="w-10 h-10 shrink-0" />
+                <WxIcon kind={info[0]} strokeWidth={1.75} className="w-10 h-10 shrink-0" />
                 <div className="min-w-0">
                   <div className="text-3xl font-bold tabular-nums leading-none">{fmtDeg(view.cur.t, prefs.wu, true)}</div>
                   <div className="text-xs sm:text-sm text-[var(--muted)] mt-0.5 truncate">{info[1]}</div>
                 </div>
               </div>
               <div className="text-right text-xs text-[var(--muted)] leading-snug space-y-0.5 tabular-nums shrink-0">
-                <div>Ощущается: {fmtDeg(view.cur.fl, prefs.wu, true)}</div>
-                <div>Ветер: {fmtWind(view.cur.w)}</div>
-                <div>Влажность: {view.cur.h}%</div>
+                <div className="flex items-center justify-end gap-1.5">
+                  <Thermometer className="w-3.5 h-3.5 text-[#f5b82e]" />
+                  <span>Ощущается: {fmtDeg(view.cur.fl, prefs.wu, true)}</span>
+                </div>
+                <div className="flex items-center justify-end gap-1.5">
+                  <Wind className="w-3.5 h-3.5 text-[#7dd3fc]" />
+                  <span>Ветер: {fmtWind(view.cur.w)}</span>
+                </div>
+                <div className="flex items-center justify-end gap-1.5">
+                  <Droplets className="w-3.5 h-3.5 text-[#60a5fa]" />
+                  <span>Влажность: {view.cur.h}%</span>
+                </div>
               </div>
             </div>
 
@@ -538,15 +552,29 @@ export const Dialogs: React.FC<DialogsProps> = ({
         <b className="text-lg font-bold tabular-nums">{rangeKm !== null ? `~${rangeKm} км` : 'Нет данных бака'}</b>
       </div>
 
-      <button
-        onClick={() => {
-          onResetTrip();
-          onToast('Счётчик поездки сброшен', { sev: 'ok' });
-        }}
-        className="w-full py-3 rounded-xl bg-[var(--panel2)] text-sm font-medium flex items-center justify-center gap-2 hover:text-[#ff5a5f]"
-      >
-        <RotateCcw className="w-4 h-4" /> Сбросить текущую поездку
-      </button>
+      <div className={`grid gap-2 ${onOpenRoadTrip ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
+        {onOpenRoadTrip && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenRoadTrip();
+            }}
+            className="w-full py-3 px-4 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-90"
+          >
+            В дальнюю дорогу
+          </button>
+        )}
+        <button
+          onClick={() => {
+            onResetTrip();
+            onToast('Счётчик поездки сброшен', { sev: 'ok' });
+          }}
+          className="w-full py-3 px-4 rounded-xl bg-[var(--panel2)] text-sm font-medium flex items-center justify-center gap-2 hover:text-[#ff5a5f]"
+        >
+          <RotateCcw className="w-4 h-4" /> Сбросить текущую поездку
+        </button>
+      </div>
     </div>
   );
 };

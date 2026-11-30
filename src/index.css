@@ -139,7 +139,8 @@ body {
     min-height: 0;
     min-width: 0;
   }
-  .cockpit-map-expanded {
+  .cockpit-map-expanded,
+  .cockpit-panel-expanded {
     grid-column: span 2 / span 2;
   }
 }
@@ -352,6 +353,17 @@ select:focus-visible {
   }
 }
 
+@keyframes animWidgetEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 .anim-digit-tick {
   display: inline-block;
   animation: animDigitTick 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -359,6 +371,71 @@ select:focus-visible {
 
 .anim-value-swap {
   animation: animValueSwap 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-widget-enter {
+  animation: animWidgetEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+.anim-data-fade {
+  animation: animValueSwap 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes wxSunPulse {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(10deg) scale(1.04); }
+}
+
+@keyframes wxFloat {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -1.8px, 0); }
+}
+
+@keyframes wxRain {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, 1.5px, 0); }
+}
+
+@keyframes wxStorm {
+  0%, 86%, 100% { opacity: 1; transform: scale(1); }
+  90% { opacity: 0.65; transform: scale(1.04); }
+  94% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes wxWind {
+  0%, 100% { transform: translate3d(-1px, 0, 0); }
+  50% { transform: translate3d(2px, 0, 0); }
+}
+
+.anim-wx-sun {
+  animation: wxSunPulse 7s ease-in-out infinite;
+}
+
+.anim-wx-float {
+  animation: wxFloat 5.5s ease-in-out infinite;
+}
+
+.anim-wx-rain {
+  animation: wxRain 3.2s ease-in-out infinite;
+}
+
+.anim-wx-storm {
+  animation: wxStorm 4.5s ease-in-out infinite;
+}
+
+.anim-wx-wind {
+  animation: wxWind 3.4s ease-in-out infinite;
+}
+
+@keyframes vinylSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.anim-vinyl-spin {
+  animation: vinylSpin 11s linear infinite;
+  will-change: transform;
 }
 
 .anim-delay-1 {
@@ -386,7 +463,15 @@ select:focus-visible {
   .anim-popover,
   .anim-toast,
   .anim-digit-tick,
-  .anim-value-swap {
+  .anim-value-swap,
+  .anim-widget-enter,
+  .anim-data-fade,
+  .anim-wx-sun,
+  .anim-wx-float,
+  .anim-wx-rain,
+  .anim-wx-storm,
+  .anim-wx-wind,
+  .anim-vinyl-spin {
     animation: none !important;
   }
 }
@@ -413,14 +498,59 @@ select:focus-visible {
   filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(85%);
 }
 
-/* Subtle night-mode color shift on map canvas / tiles */
-.maplibregl-canvas,
+/* Subtle night-mode color shift on raster map tiles (vector maps already use native dark paint) */
 .gm-style,
 .leaflet-tile-pane {
   transition: filter 0.45s ease;
 }
-.map-night-shift .maplibregl-canvas,
 .map-night-shift .gm-style,
 .map-night-shift:not(.leaflet-dark-tiles) .leaflet-tile-pane {
   filter: hue-rotate(-10deg) saturate(0.88) brightness(0.92) contrast(1.06);
+}
+
+/* On mobile/headunit GPUs, heavy backdrop-blur over WebGL causes expensive texture readbacks */
+@media (pointer: coarse) {
+  .hud-toast,
+  .backdrop-blur-xl,
+  .backdrop-blur-lg {
+    -webkit-backdrop-filter: blur(6px) !important;
+    backdrop-filter: blur(6px) !important;
+  }
+  .backdrop-blur-md {
+    -webkit-backdrop-filter: blur(3px) !important;
+    backdrop-filter: blur(3px) !important;
+  }
+}
+
+/* Performance mode: "Выкл" removes blur, glow, shadows, and decorative animations */
+html[data-effects="off"] *,
+html[data-effects="off"] *::before,
+html[data-effects="off"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0ms !important;
+}
+html[data-effects="off"] .hud-toast,
+html[data-effects="off"] [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-effects="off"] .hud-toast {
+  background: rgba(15, 18, 26, 0.94);
+}
+html[data-effects="off"] [class*="shadow-"] {
+  box-shadow: none !important;
+}
+html[data-effects="off"] .wfw,
+html[data-effects="off"] .wfw-b,
+html[data-effects="off"] .wfb,
+html[data-effects="off"] .drv-edge,
+html[data-effects="off"] .wrm-shine::after,
+html[data-effects="off"] .anim-wx-sun,
+html[data-effects="off"] .anim-wx-float,
+html[data-effects="off"] .anim-wx-rain,
+html[data-effects="off"] .anim-wx-storm,
+html[data-effects="off"] .anim-wx-wind,
+html[data-effects="off"] .anim-vinyl-spin {
+  animation: none !important;
 }

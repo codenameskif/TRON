@@ -133,8 +133,8 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
           if (Math.abs(dp) > 1.5) return dp;
           return a.defaultRank - b.defaultRank;
         })
-        .slice(0, 3)
-    : [oilSlot, svcSlot, tireSlot];
+        .slice(0, 2)
+    : [oilSlot, svcSlot];
 
   const isWarmupActive = warmupState !== 'idle';
   const warmupDone = warmupState === 'done';
@@ -144,87 +144,108 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
 
   return (
     <div
-      className="panel-surface anim-slide-up anim-delay-1 relative flex items-center gap-1 p-1.5 min-h-[72px] overflow-hidden shrink-0"
+      className="panel-surface anim-slide-up anim-delay-1 relative flex items-center gap-2 p-2 min-h-[76px] overflow-hidden shrink-0"
       role="group"
       aria-label="Обслуживание"
     >
-      {visibleSlots.map((slot) => {
-        const color =
-          slot.sev === 'bad' ? '#ff5a5f' : slot.sev === 'warn' ? '#f0a030' : 'var(--blue)';
-        const pctClamped = Math.min(100, Math.max(0, slot.pct));
-        return (
-          <button
-            key={slot.key}
-            onClick={slot.onClick}
-            title={slot.title}
-            aria-label={slot.ariaLabel}
-            className={`flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-1.5 min-h-[60px] rounded-xl hover:bg-[var(--panel2)] active:scale-[0.98] transition-all duration-300 ${
-              isWarmupActive ? 'opacity-0 -translate-y-4 pointer-events-none' : 'opacity-100'
-            }`}
-          >
-            <div className="relative w-10 h-10 shrink-0">
-              <svg className="w-full h-full -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
-                <circle cx="22" cy="22" r="19" fill="none" stroke="var(--track)" strokeWidth="4" pathLength={100} />
-                <circle
-                  cx="22"
-                  cy="22"
-                  r="19"
-                  fill="none"
-                  stroke={color}
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  pathLength={100}
-                  strokeDasharray={`${pctClamped.toFixed(1)} 100`}
-                  className="transition-all duration-500"
-                />
-              </svg>
-              <MaintenanceIcon
-                icon={slot.icon}
-                className="w-[18px] h-[18px] absolute inset-0 m-auto transition-colors duration-300"
-                style={{ color }}
-              />
-            </div>
+      <div
+        aria-hidden={isWarmupActive}
+        className={`flex items-center gap-2 w-full transition-all duration-300 ${
+          isWarmupActive ? 'opacity-0 -translate-y-4 pointer-events-none' : 'opacity-100 translate-y-0'
+        }`}
+      >
+        {visibleSlots.map((slot) => {
+          const color =
+            slot.sev === 'bad' ? '#ff5a5f' : slot.sev === 'warn' ? '#f0a030' : 'var(--blue)';
+          const pctClamped = Math.min(100, Math.max(0, slot.pct));
+          const cardBg = `linear-gradient(135deg, color-mix(in srgb, ${color} 11%, var(--panel2)), color-mix(in srgb, ${color} 3%, var(--panel2)))`;
 
-            <div className="flex flex-col flex-1 text-left min-w-0 leading-tight gap-1">
-              <div className="flex items-center justify-between gap-1 min-w-0">
-                <span className="text-[0.6875rem] uppercase tracking-wider text-[var(--muted)] truncate">
-                  {slot.label}
-                </span>
-                {slot.subRightText && (
-                  <span
-                    className="text-[0.625rem] font-medium tabular-nums shrink-0"
-                    style={{ color: slot.sev !== 'ok' ? color : 'var(--muted)' }}
-                  >
-                    {slot.subRightText}
-                  </span>
-                )}
-              </div>
-              <b
-                className="text-sm md:text-base font-medium tabular-nums truncate"
-                style={slot.sev === 'bad' ? { color: '#ff5a5f' } : undefined}
-              >
-                {slot.valueText}
-              </b>
-              <div
-                role="progressbar"
-                aria-label={slot.label}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(pctClamped)}
-                className="w-full h-1.5 rounded-full bg-[var(--track)] overflow-hidden"
-              >
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${pctClamped.toFixed(1)}%`,
-                    backgroundColor: color,
-                  }}
+          return (
+            <button
+              key={slot.key}
+              onClick={slot.onClick}
+              title={slot.title}
+              aria-label={slot.ariaLabel}
+              tabIndex={isWarmupActive ? -1 : 0}
+              style={{
+                background: cardBg,
+              }}
+              className="anim-widget-enter relative flex-1 min-w-0 flex items-center gap-3 px-3.5 py-2 min-h-[62px] rounded-2xl hover:brightness-110 active:scale-[0.985] transition-all duration-300"
+            >
+              <div className="relative w-11 h-11 shrink-0">
+                <svg className="w-full h-full -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+                  <circle
+                    cx="22"
+                    cy="22"
+                    r="18.5"
+                    fill="none"
+                    stroke="var(--track)"
+                    strokeWidth="3.5"
+                    pathLength={100}
+                  />
+                  <circle
+                    cx="22"
+                    cy="22"
+                    r="18.5"
+                    fill="none"
+                    stroke={color}
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                    pathLength={100}
+                    strokeDasharray={`${pctClamped.toFixed(1)} 100`}
+                    className="transition-all duration-500"
+                  />
+                </svg>
+                <MaintenanceIcon
+                  icon={slot.icon}
+                  className="w-[18px] h-[18px] absolute inset-0 m-auto transition-colors duration-300"
+                  style={{ color }}
                 />
               </div>
-            </div>
-          </button>
-        );
-      })}
+
+              <div className="flex flex-col flex-1 text-left min-w-0 leading-tight gap-1">
+                <div className="flex items-center justify-between gap-1.5 min-w-0">
+                  <span className="text-[0.6875rem] uppercase tracking-wider font-medium text-[var(--muted)] truncate">
+                    {slot.label}
+                  </span>
+                  {slot.subRightText && (
+                    <span
+                      key={slot.subRightText}
+                      className="anim-data-fade text-[0.6875rem] font-semibold tabular-nums shrink-0"
+                      style={{ color: slot.sev !== 'ok' ? color : 'var(--muted)' }}
+                    >
+                      {slot.subRightText}
+                    </span>
+                  )}
+                </div>
+                <b
+                  key={slot.valueText}
+                  className="anim-data-fade text-base md:text-lg font-semibold tabular-nums truncate"
+                  style={slot.sev === 'bad' ? { color: '#ff5a5f' } : undefined}
+                >
+                  {slot.valueText}
+                </b>
+                <div
+                  role="progressbar"
+                  aria-label={slot.label}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(pctClamped)}
+                  className="w-full h-1.5 rounded-full bg-[var(--track)] overflow-hidden"
+                >
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      width: `${pctClamped.toFixed(1)}%`,
+                      backgroundColor: color,
+                    }}
+                  />
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
 
       {/* Engine Warm-up Thermal Overlay */}
       <button
@@ -232,7 +253,7 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
         aria-hidden={!isWarmupActive}
         tabIndex={isWarmupActive ? 0 : -1}
         aria-label="Прогрев двигателя. Нажмите, чтобы скрыть"
-        className={`absolute inset-1.5 rounded-xl overflow-hidden flex items-center gap-3 px-4 text-white bg-[#1f2a47] transition-all duration-300 ${
+        className={`absolute inset-1.5 z-10 rounded-xl overflow-hidden flex items-center gap-3 px-4 text-white bg-[#1f2a47] transition-all duration-300 ${
           warmupDone ? 'wrm-shine' : ''
         } ${isWarmupActive ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-4 pointer-events-none'}`}
       >

@@ -23,6 +23,21 @@ export interface AndroidDeviceStatus {
   batteryPct?: number;
 }
 
+export interface ExternalMediaSessionState {
+  hasPermission: boolean;
+  hasSession: boolean;
+  isMusicActive: boolean;
+  playing: boolean;
+  packageName?: string;
+  appLabel?: string;
+  title?: string;
+  artist?: string;
+  album?: string;
+  art?: string;
+  durationSec: number;
+  positionSec: number;
+}
+
 export interface AndroidLauncherBridge {
   getInstalledApps?: () => string;
   launchApp?: (packageName: string) => boolean;
@@ -36,6 +51,11 @@ export interface AndroidLauncherBridge {
   setVolume?: (percent: number) => void;
   getDeviceStatus?: () => string;
   getAppVersion?: () => string;
+  getActiveMediaState?: () => string;
+  controlActiveMedia?: (action: string) => boolean;
+  seekActiveMedia?: (positionSec: number) => boolean;
+  openActiveMediaApp?: () => boolean;
+  openMediaListenerSettings?: () => boolean;
 }
 
 declare global {
@@ -188,3 +208,68 @@ export function getAndroidDeviceStatus(): AndroidDeviceStatus | null {
     return null;
   }
 }
+
+export function getExternalMediaState(): ExternalMediaSessionState | null {
+  if (!isAndroidApk() || !window.AndroidLauncher?.getActiveMediaState) return null;
+  try {
+    const raw = window.AndroidLauncher.getActiveMediaState();
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ExternalMediaSessionState>;
+    return {
+      hasPermission: Boolean(parsed.hasPermission),
+      hasSession: Boolean(parsed.hasSession),
+      isMusicActive: Boolean(parsed.isMusicActive),
+      playing: Boolean(parsed.playing),
+      packageName: parsed.packageName || undefined,
+      appLabel: parsed.appLabel || undefined,
+      title: parsed.title || undefined,
+      artist: parsed.artist || undefined,
+      album: parsed.album || undefined,
+      art: parsed.art || undefined,
+      durationSec: typeof parsed.durationSec === 'number' && Number.isFinite(parsed.durationSec) ? parsed.durationSec : 0,
+      positionSec: typeof parsed.positionSec === 'number' && Number.isFinite(parsed.positionSec) ? parsed.positionSec : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function controlExternalMedia(action: 'toggle' | 'play' | 'pause' | 'next' | 'prev'): boolean {
+  if (!isAndroidApk() || !window.AndroidLauncher?.controlActiveMedia) return false;
+  try {
+    return Boolean(window.AndroidLauncher.controlActiveMedia(action));
+  } catch {
+    return false;
+  }
+}
+
+export function seekExternalMedia(positionSec: number): boolean {
+  if (!isAndroidApk() || !window.AndroidLauncher?.seekActiveMedia) return false;
+  try {
+    return Boolean(window.AndroidLauncher.seekActiveMedia(Math.max(0, positionSec)));
+  } catch {
+    return false;
+  }
+}
+
+export function openExternalMediaApp(): boolean {
+  if (!isAndroidApk() || !window.AndroidLauncher?.openActiveMediaApp) return false;
+  try {
+    return Boolean(window.AndroidLauncher.openActiveMediaApp());
+  } catch {
+    return false;
+  }
+}
+
+export function openExternalMediaListenerSettings(): boolean {
+  if (!isAndroidApk()) return false;
+  try {
+    if (window.AndroidLauncher?.openMediaListenerSettings) {
+      return Boolean(window.AndroidLauncher.openMediaListenerSettings());
+    }
+  } catch {
+    // fallback below
+  }
+  return openAndroidSystemSettings();
+}
+

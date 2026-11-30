@@ -7,6 +7,7 @@ import { MaintenanceCard } from './components/MaintenanceCard';
 import { MapPanel } from './components/MapPanel';
 import { NotificationTicker, type TickerBriefingItem } from './components/NotificationTicker';
 import { PdfReportModal } from './components/PdfReportModal';
+import { RoadTripModal } from './components/RoadTripModal';
 import { SettingsModal, type SettingsCategory } from './components/SettingsModal';
 import { StatusBar, type StatusBarConnectionState } from './components/StatusBar';
 import { TelemetryModal } from './components/TelemetryModal';
@@ -31,8 +32,10 @@ import { obdManager } from './services/obdService';
 import type { AlertItem, AppId, BuiltinAppId, CustomPidDef, Prefs, TripState, WeatherData, WidgetKind } from './types/launcher';
 import { fmtDeg, fmtKm, fmtTime, fmtWind, getGreeting, getGreetingIconKey, hexLuminance } from './utils/format';
 import { launchQuickMapApp } from './utils/externalMaps';
+import { launchQuickMusicApp } from './utils/externalMusic';
 import { CircularKalmanFilter, ScalarKalmanFilter, shortestAngleDiffDeg } from './utils/kalmanFilter';
 import { evaluateCustomMaintenanceItem } from './utils/maintenance';
+import { classifyFps, measureFps } from './utils/perf';
 import { ACCENTS, FONTS, FONT_SCALE_PRESETS, loadPrefs, loadTrip, normalizeDock, savePrefs, saveTrip } from './utils/storage';
 import {
   DEFAULT_CITY,
@@ -106,6 +109,7 @@ export default function App() {
   const [telemetryTab, setTelemetryTab] = useState<'live' | 'dtc' | 'custom' | 'log'>('live');
   const [tpmsOpen, setTpmsOpen] = useState(false);
   const [pdfReportOpen, setPdfReportOpen] = useState(false);
+  const [roadTripOpen, setRoadTripOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsCat, setSettingsCat] = useState<SettingsCategory>('view');
   const [appsOpen, setAppsOpen] = useState(false);
@@ -114,6 +118,7 @@ export default function App() {
   const [androidStatus, setAndroidStatus] = useState<AndroidDeviceStatus | null>(() => getAndroidDeviceStatus());
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
   const [mapExpanded, setMapExpanded] = useState(false);
+  const [musicExpanded, setMusicExpanded] = useState(false);
 
   const [toast, setToast] = useState<{ msg: string; sev: 'bad' | 'warn' | 'ok' | 'info' } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -127,6 +132,9 @@ export default function App() {
     return conn ? { type: conn.type, effectiveType: conn.effectiveType } : null;
   });
   const [webBtAvailable, setWebBtAvailable] = useState<boolean>(false);
+  const [autoLowFps, setAutoLowFps] = useState<boolean>(() =>
+    prefs.lastFps != null ? classifyFps(prefs.lastFps).low : false
+  );
 
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
@@ -141,7 +149,9 @@ export default function App() {
   const drvLowSince = useRef<number>(0);
   const tripSaveTick = useRef(0);
 
-  const audio = useCarAudio();
+  const audio = useCarAudio({
+    interceptSystemMedia: prefs.music?.interceptSystemMedia !== false,
+  });
   const wakeLock = useWakeLock(prefs.wakeLock);
 
   const showToast = useCallback(
@@ -168,10 +178,26 @@ export default function App() {
     });
   }, []);
 
-  // Clock 1s tick
+  // Update app-level clock only on minute boundaries (StatusBarClock handles 1s display locally)
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    const scheduleMinute = () => {
+      const d = new Date();
+      setNow(d);
+      const msToNextMin = (60 - d.getSeconds()) * 1000 - d.getMilliseconds() + 50;
+      timerId = setTimeout(scheduleMinute, Math.max(1000, msToNextMin));
+    };
+    const d0 = new Date();
+    const firstDelay = (60 - d0.getSeconds()) * 1000 - d0.getMilliseconds() + 50;
+    timerId = setTimeout(scheduleMinute, Math.max(1000, firstDelay));
+    const onVis = () => {
+      if (document.visibilityState === 'visible') setNow(new Date());
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      if (timerId) clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
 
   // Sequential startup briefing: Greeting -> Systems summary -> Warnings -> Road conditions
@@ -206,10 +232,14 @@ export default function App() {
         : 'light'
       : prefs.theme;
 
-  // Apply theme, accent, font size, font family CSS vars
+  const effectiveEffectsOff =
+    prefs.effects === 'off' || (prefs.effects !== 'on' && autoLowFps);
+
+  // Apply theme, accent, font size, font family CSS vars & performance effects flag
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = resolvedTheme;
+    root.dataset.effects = effectiveEffectsOff ? 'off' : 'on';
     root.classList.toggle('dark', resolvedTheme === 'dark');
     const accentHex = ACCENTS[prefs.acc]?.[1] || ACCENTS[0][1];
     root.style.setProperty('--blue', accentHex);
@@ -217,7 +247,36 @@ export default function App() {
     root.style.setProperty('--fs', String(FONT_SCALE_PRESETS[prefs.fs]?.scale ?? 0.85));
     const ff = FONTS[prefs.ff] || FONTS.oswald;
     root.style.setProperty('--ff', `'${ff}', 'DM Sans', system-ui, sans-serif`);
-  }, [resolvedTheme, prefs.acc, prefs.fs, prefs.ff]);
+  }, [resolvedTheme, effectiveEffectsOff, prefs.acc, prefs.fs, prefs.ff]);
+
+  // Sync autoLowFps when user manually updates lastFps or switches back to auto
+  useEffect(() => {
+    if (prefs.lastFps != null) {
+      setAutoLowFps(classifyFps(prefs.lastFps).low);
+    }
+  }, [prefs.lastFps]);
+
+  // Background FPS benchmark on startup when Effects mode is "Авто"
+  useEffect(() => {
+    if (prefs.effects && prefs.effects !== 'auto') return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (cancelled || document.visibilityState !== 'visible') return;
+      const fps = await measureFps(1100);
+      if (cancelled) return;
+      const { low } = classifyFps(fps);
+      setAutoLowFps(low);
+      updatePrefs((p) => (p.lastFps === fps ? p : { ...p, lastFps: fps }));
+      if (low) {
+        showToast(`Низкий FPS (${fps} кадров/с) — эффекты упрощены`, { sev: 'info' });
+      }
+    }, 2800);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // OBD manager initialization & subscription
   useEffect(() => {
@@ -304,7 +363,21 @@ export default function App() {
     return () => navigator.geolocation.clearWatch(watchId);
   }, []);
 
-  // Device compass heading fallback for stationary compass widget (Kalman-smoothed)
+  // Decay stale GPS speed to 0 after 4.1s without re-rendering App every second
+  useEffect(() => {
+    if (!gpsPos || gpsPos.speedKmh <= 0) return;
+    const elapsed = Date.now() - gpsPos.ts;
+    const waitMs = Math.max(50, 4100 - elapsed);
+    const id = setTimeout(() => {
+      setGpsPos((prev) => (prev && Date.now() - prev.ts > 4000 && prev.speedKmh > 0 ? { ...prev, speedKmh: 0 } : prev));
+    }, waitMs);
+    return () => clearTimeout(id);
+  }, [gpsPos]);
+
+  const gpsHeadingActiveRef = useRef(false);
+  gpsHeadingActiveRef.current = gpsPos?.heading != null;
+
+  // Device compass heading fallback for stationary compass widget (throttled for mobile 60-100Hz sensors)
   useEffect(() => {
     const sensorKalman = new CircularKalmanFilter({
       processNoisePerSec: 28,
@@ -313,8 +386,12 @@ export default function App() {
       resetGapSec: 8,
     });
     let lastEmitted: number | null = null;
+    let lastEmitTs = 0;
 
     const onOrient = (e: DeviceOrientationEvent) => {
+      if (gpsHeadingActiveRef.current) return;
+      const nowMs = Date.now();
+      if (nowMs - lastEmitTs < 200) return;
       const webkitHdg = (e as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading;
       let rawDeg: number | null = null;
       if (typeof webkitHdg === 'number' && Number.isFinite(webkitHdg)) {
@@ -324,9 +401,10 @@ export default function App() {
       }
       if (rawDeg === null) return;
 
-      const filtered = sensorKalman.update(rawDeg, Date.now());
-      if (lastEmitted === null || Math.abs(shortestAngleDiffDeg(lastEmitted, filtered)) >= 0.15) {
+      const filtered = sensorKalman.update(rawDeg, nowMs);
+      if (lastEmitted === null || Math.abs(shortestAngleDiffDeg(lastEmitted, filtered)) >= 1.0) {
         lastEmitted = filtered;
+        lastEmitTs = nowMs;
         setSensorHeading(filtered);
       }
     };
@@ -336,9 +414,14 @@ export default function App() {
 
   // Online / Offline, Web NetworkInformation/Bluetooth, Android device status & GMP quota listeners
   useEffect(() => {
+    let lastStatusJson = '';
     const refreshAndroidStatus = () => {
       const st = getAndroidDeviceStatus();
-      if (st) setAndroidStatus(st);
+      if (!st) return;
+      const serialized = JSON.stringify(st);
+      if (serialized === lastStatusJson) return;
+      lastStatusJson = serialized;
+      setAndroidStatus(st);
     };
     const updateWebNet = () => {
       const conn = getWebConnection();
@@ -461,9 +544,9 @@ export default function App() {
   const obd = obdManager.state;
   const speedKmh = useMemo(() => {
     if (obdManager.isSpeedLive() && obd.v.spd != null) return Math.max(0, obd.v.spd);
-    if (gpsPos && now.getTime() - gpsPos.ts <= 4000) return Math.max(0, gpsPos.speedKmh);
+    if (gpsPos && Date.now() - gpsPos.ts <= 4000) return Math.max(0, gpsPos.speedKmh);
     return 0;
-  }, [obd.v.spd, gpsPos, now]);
+  }, [obd.v.spd, gpsPos]);
 
   // Trip computer 1s accumulator + GPS odometer increment when OBD odometer absent
   useEffect(() => {
@@ -474,9 +557,10 @@ export default function App() {
       const maf = obdManager.isFresh('maf') ? (obd.v.maf ?? null) : null;
       // Stoichiometric gasoline fuel flow approx: (MAF g/s / 14.7) / 740 g/L
       const fuelSecL = maf != null ? maf / (14.7 * 740) : spd > 3 ? (dtKm * 8.5) / 100 : rpm >= 300 ? 0.00025 : 0;
+      const movingOrRunning = spd >= 2 || rpm >= 300;
+      if (dtKm === 0 && !movingOrRunning && fuelSecL === 0) return;
 
       setTrip((prev) => {
-        const movingOrRunning = spd >= 2 || rpm >= 300;
         const next: TripState = {
           ...prev,
           distanceKm: prev.distanceKm + dtKm,
@@ -530,9 +614,10 @@ export default function App() {
         }
         return { mode: 'done', tempC: freshTmp, doneAt, offAt: 0, armed: true };
       }
+      if (prev.tempC === freshTmp && prev.offAt === 0) return prev;
       return { ...prev, tempC: freshTmp, offAt: 0 };
     });
-  }, [obd.v.tmp, obd.ts.tmp, now]);
+  }, [obd.v.tmp, obd.ts.tmp]);
 
   // Automatic Driving Mode trigger with hysteresis
   useEffect(() => {
@@ -685,9 +770,29 @@ export default function App() {
       case 'trip':
         setActiveDialog('trip');
         break;
-      case 'media':
-        audio.toggle();
+      case 'roadtrip':
+        setAppsOpen(false);
+        setSettingsOpen(false);
+        setActiveDialog(null);
+        setRoadTripOpen(true);
         break;
+      case 'media': {
+        setAppsOpen(false);
+        setSettingsOpen(false);
+        const res = launchQuickMusicApp(prefs.music);
+        if (!res.handled || res.useBuiltin) {
+          audio.toggle();
+          break;
+        }
+        if (!res.ok && res.needSetup) {
+          setSettingsCat('media');
+          setSettingsOpen(true);
+        }
+        if (res.message) {
+          showToast(res.message, { sev: res.ok ? 'info' : 'warn' });
+        }
+        break;
+      }
       case 'phone': {
         const a = document.createElement('a');
         a.href = 'tel:';
@@ -705,7 +810,7 @@ export default function App() {
           }
           break;
         }
-        const el = document.querySelector('[aria-label="Карта и аудиоплеер"]');
+        const el = document.querySelector('[aria-label="Карта"]');
         el?.scrollIntoView({ behavior: 'smooth' });
         showToast('Карта активна', { sev: 'info' });
         break;
@@ -716,6 +821,19 @@ export default function App() {
   const fuelPct = obdManager.isFresh('fuel') ? (obd.v.fuel as number) : null;
   const coolantC = obdManager.isFresh('tmp') ? (obd.v.tmp as number) : null;
   const voltage = obdManager.isFresh('volt') ? (obd.v.volt as number) : null;
+  const obdStatusMetrics = {
+    fuel: fuelPct,
+    coolant: coolantC,
+    voltage,
+    rpm: obdManager.isFresh('rpm') ? (obd.v.rpm as number) : null,
+    speed: obdManager.isFresh('spd') ? (obd.v.spd as number) : null,
+    oilTemp: obdManager.isFresh('oil') ? (obd.v.oil as number) : null,
+    oilPress: obdManager.isFresh('oilp') ? (obd.v.oilp as number) : null,
+    cons: obdManager.isFresh('cons') ? (obd.v.cons as number) : null,
+    load: obdManager.isFresh('load') ? (obd.v.load as number) : null,
+    iat: obdManager.isFresh('iat') ? (obd.v.iat as number) : null,
+    outTemp: obdManager.isFresh('out') ? (obd.v.out as number) : null,
+  };
 
   const roadStatus: TickerBriefingItem = useMemo(() => {
     if (!wx) {
@@ -866,6 +984,8 @@ export default function App() {
 
   const activeApp: AppId | 'home' = telemetryOpen
     ? 'tel'
+    : roadTripOpen
+    ? 'roadtrip'
     : appsOpen
     ? 'apps'
     : settingsOpen
@@ -983,6 +1103,7 @@ export default function App() {
         fuelPct={fuelPct}
         coolantC={coolantC}
         voltage={voltage}
+        obdMetrics={obdStatusMetrics}
         alerts={alerts}
         wakeActive={wakeLock.active}
         wakeSupported={wakeLock.supported}
@@ -1056,26 +1177,32 @@ export default function App() {
       />
 
       {/* Main Dashboard Grid */}
+      {(() => {
+        const isMusicExpanded = prefs.wd.w === 'music' && musicExpanded;
+        const isAnyExpanded = mapExpanded || isMusicExpanded;
+        return (
       <main
         className={`cockpit-grid flex-1 min-h-0 grid grid-cols-1 ${
-          mapExpanded ? 'grid-rows-[1fr_auto_auto]' : 'grid-rows-[auto_1fr]'
+          isAnyExpanded ? 'grid-rows-[1fr_auto_auto]' : 'grid-rows-[auto_1fr]'
         } gap-3`}
       >
         {/* Left Column: Maintenance + Main Widget (hidden when map is expanded to full width) */}
         {!mapExpanded && (
-          <div className="flex flex-col gap-3 min-h-0 min-w-0">
-            <MaintenanceCard
-              m={prefs.m}
-              wx={wx}
-              wu={prefs.wu}
-              warmupState={warmup.mode}
-              warmupTempC={warmup.tempC}
-              onDismissWarmup={() => setWarmup((w) => ({ ...w, mode: 'idle', armed: false }))}
-              onOpenOil={() => setActiveDialog('oil')}
-              onOpenSvc={() => setActiveDialog('svc')}
-              onOpenTire={() => setActiveDialog('tire')}
-              onOpenCustomItem={(id) => setActiveDialog(`custom:${id}`)}
-            />
+          <div className={`flex flex-col gap-3 min-h-0 min-w-0 ${isMusicExpanded ? 'cockpit-panel-expanded' : ''}`}>
+            {!isMusicExpanded && (
+              <MaintenanceCard
+                m={prefs.m}
+                wx={wx}
+                wu={prefs.wu}
+                warmupState={warmup.mode}
+                warmupTempC={warmup.tempC}
+                onDismissWarmup={() => setWarmup((w) => ({ ...w, mode: 'idle', armed: false }))}
+                onOpenOil={() => setActiveDialog('oil')}
+                onOpenSvc={() => setActiveDialog('svc')}
+                onOpenTire={() => setActiveDialog('tire')}
+                onOpenCustomItem={(id) => setActiveDialog(`custom:${id}`)}
+              />
+            )}
 
             <WidgetPanel
               prefs={prefs}
@@ -1086,19 +1213,33 @@ export default function App() {
               wx={wx}
               headingDeg={headingDeg}
               headingSource={headingSource}
+              expanded={isMusicExpanded}
+              onToggleExpand={() => {
+                setMapExpanded(false);
+                setMusicExpanded((v) => !v);
+              }}
               music={{
                 currentTrack: audio.currentTrack,
                 playing: audio.playing,
                 currentTime: audio.currentTime,
                 duration: audio.duration,
                 progressPct: audio.progressPct,
+                needsMediaPermission:
+                  isAndroidApk() && prefs.music?.interceptSystemMedia !== false && !audio.hasMediaPermission,
                 onTogglePlay: audio.toggle,
                 onPrev: audio.prev,
                 onNext: audio.next,
                 onSeekRatio: audio.seekToRatio,
                 onPickFiles: () => audio.pickFiles(false),
+                onOpenSourceApp: audio.openSourceApp,
+                onGrantMediaAccess: () => {
+                  audio.grantMediaAccess();
+                  showToast('Включите «Перехват музыки и радио AutoDash» в настройках', { sev: 'info' });
+                },
+                getFrequencyData: audio.getFrequencyData,
               }}
               onSelectWidget={(kind: WidgetKind, skin?: string) => {
+                if (kind !== 'music') setMusicExpanded(false);
                 updatePrefs((p) => ({
                   ...p,
                   wd: {
@@ -1141,7 +1282,8 @@ export default function App() {
           </div>
         )}
 
-        {/* Right Column (or Full Width when expanded): Live Map + MusicBar */}
+        {/* Right Column (or Full Width when expanded): Live Map */}
+        {!isMusicExpanded && (
         <MapPanel
           theme={resolvedTheme}
           city={activeCity}
@@ -1150,31 +1292,15 @@ export default function App() {
           shortcuts={prefs.mapShortcuts}
           mapSettings={prefs.map}
           expanded={mapExpanded}
-          onToggleExpand={() => setMapExpanded((v) => !v)}
+          onToggleExpand={() => {
+            setMusicExpanded(false);
+            setMapExpanded((v) => !v);
+          }}
           onUpdateMapSettings={(next) => updatePrefs((p) => ({ ...p, map: next }))}
           onUpdateShortcuts={(next) => updatePrefs((p) => ({ ...p, mapShortcuts: next }))}
           onToast={showToast}
-          musicProps={{
-            currentTrack: audio.currentTrack,
-            queue: audio.queue,
-            activeIdx: audio.idx,
-            playing: audio.playing,
-            currentTime: audio.currentTime,
-            duration: audio.duration,
-            progressPct: audio.progressPct,
-            shuffle: audio.shuffle,
-            repeat: audio.repeat,
-            onTogglePlay: audio.toggle,
-            onPrev: audio.prev,
-            onNext: audio.next,
-            onSeekRatio: audio.seekToRatio,
-            onPickFiles: audio.pickFiles,
-            onPlayIndex: audio.playIndex,
-            onRemoveTrack: audio.removeTrack,
-            onToggleShuffle: () => audio.setShuffle((s) => !s),
-            onCycleRepeat: audio.cycleRepeat,
-          }}
         />
+        )}
 
         {/* Bottom Left: App Dock */}
         <AppDock
@@ -1183,8 +1309,16 @@ export default function App() {
           drivingOn={drivingOn}
           androidApps={androidApps}
           androidAppCache={prefs.androidAppCache}
+          mapSettings={prefs.map}
+          musicSettings={prefs.music}
           onSettingsClick={() => handleRunApp('set')}
           onRunApp={handleRunApp}
+          onConfigureQuickLaunch={(target) => {
+            setAppsOpen(false);
+            if (target === 'media') refreshAndroidAppsList();
+            setSettingsCat(target === 'media' ? 'media' : 'wx');
+            setSettingsOpen(true);
+          }}
           onReplaceSlot={(slot, appId, androidMeta) => {
             updatePrefs((p) => {
               const next = p.dock.slice();
@@ -1218,6 +1352,8 @@ export default function App() {
           onTap={handleTickerTap}
         />
       </main>
+        );
+      })()}
 
       {/* Fullscreen Driving Mode */}
       <DrivingMode
@@ -1231,13 +1367,9 @@ export default function App() {
         wx={wx}
         music={{
           playing: audio.playing,
-          volume: audio.volume,
-          muted: audio.muted,
           onTogglePlay: audio.toggle,
           onPrev: audio.prev,
           onNext: audio.next,
-          onSetVolume: audio.setVolume,
-          onToggleMute: audio.toggleMute,
         }}
         onOpenMap={() => {
           setDrivingTest(false);
@@ -1259,161 +1391,227 @@ export default function App() {
       />
 
       {/* Telemetry & OBD Modal */}
-      <TelemetryModal
-        open={telemetryOpen}
-        prefs={prefs}
-        obd={obd}
-        speedKmh={speedKmh}
-        initialTab={telemetryTab}
-        onClose={() => setTelemetryOpen(false)}
-        onAddCustomPid={(cp: Omit<CustomPidDef, 'id' | 'enabled'>) => {
-          updatePrefs((p) => ({
-            ...p,
-            customPids: [
-              ...p.customPids,
-              { ...cp, id: `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`, enabled: true },
-            ],
-          }));
-        }}
-        onToggleCustomPid={(id) => {
-          updatePrefs((p) => ({
-            ...p,
-            customPids: p.customPids.map((x) => (x.id === id ? { ...x, enabled: !x.enabled } : x)),
-          }));
-        }}
-        onDeleteCustomPid={(id) => {
-          updatePrefs((p) => ({
-            ...p,
-            customPids: p.customPids.filter((x) => x.id !== id),
-          }));
-        }}
-        onOpenTpms={() => {
-          setTelemetryOpen(false);
-          setTpmsOpen(true);
-        }}
-        onOpenPdfReport={() => setPdfReportOpen(true)}
-        onToast={showToast}
-      />
+      {telemetryOpen && (
+        <TelemetryModal
+          open={telemetryOpen}
+          prefs={prefs}
+          obd={obd}
+          speedKmh={speedKmh}
+          initialTab={telemetryTab}
+          onClose={() => setTelemetryOpen(false)}
+          onAddCustomPid={(cp: Omit<CustomPidDef, 'id' | 'enabled'>) => {
+            updatePrefs((p) => ({
+              ...p,
+              customPids: [
+                ...p.customPids,
+                { ...cp, id: `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`, enabled: true },
+              ],
+            }));
+          }}
+          onToggleCustomPid={(id) => {
+            updatePrefs((p) => ({
+              ...p,
+              customPids: p.customPids.map((x) => (x.id === id ? { ...x, enabled: !x.enabled } : x)),
+            }));
+          }}
+          onDeleteCustomPid={(id) => {
+            updatePrefs((p) => ({
+              ...p,
+              customPids: p.customPids.filter((x) => x.id !== id),
+            }));
+          }}
+          onOpenTpms={() => {
+            setTelemetryOpen(false);
+            setTpmsOpen(true);
+          }}
+          onOpenPdfReport={() => setPdfReportOpen(true)}
+          onToast={showToast}
+        />
+      )}
 
       {/* Dedicated TPMS Modal */}
-      <TpmsModal
-        open={tpmsOpen}
-        prefs={prefs}
-        obd={obd}
-        onClose={() => setTpmsOpen(false)}
-        onUpdatePrefs={updatePrefs}
-        onOpenTelemetry={() => {
-          setTelemetryTab('live');
-          setTelemetryOpen(true);
-        }}
-        onToast={showToast}
-      />
+      {tpmsOpen && (
+        <TpmsModal
+          open={tpmsOpen}
+          prefs={prefs}
+          obd={obd}
+          onClose={() => setTpmsOpen(false)}
+          onUpdatePrefs={updatePrefs}
+          onOpenTelemetry={() => {
+            setTelemetryTab('live');
+            setTelemetryOpen(true);
+          }}
+          onToast={showToast}
+        />
+      )}
 
       {/* Vehicle Health PDF Report Modal */}
-      <PdfReportModal
-        open={pdfReportOpen}
-        prefs={prefs}
-        obd={obd}
-        trip={trip}
-        onClose={() => setPdfReportOpen(false)}
-        onToast={showToast}
-      />
+      {pdfReportOpen && (
+        <PdfReportModal
+          open={pdfReportOpen}
+          prefs={prefs}
+          obd={obd}
+          trip={trip}
+          onClose={() => setPdfReportOpen(false)}
+          onToast={showToast}
+        />
+      )}
 
       {/* All Apps Drawer (Builtin + Installed Android APK Apps) */}
-      <AppsDrawerModal
-        open={appsOpen}
-        dock={prefs.dock}
-        androidApps={androidApps}
-        onClose={() => setAppsOpen(false)}
-        onRunBuiltin={(id) => handleRunApp(id)}
-        onTogglePinApp={(id, androidMeta) => {
-          updatePrefs((p) => {
-            const next = p.dock.slice();
-            const existingIdx = next.indexOf(id);
-            const nextCache = { ...(p.androidAppCache || {}) };
-            if (existingIdx >= 0) {
-              next.splice(existingIdx, 1);
-              showToast('Убрано из дока', { sev: 'info' });
-            } else {
-              const emptyIdx = next.indexOf(null);
-              if (emptyIdx >= 0) next[emptyIdx] = id;
-              else next.push(id);
-              if (androidMeta) {
-                nextCache[androidMeta.packageName] = {
-                  label: androidMeta.label,
-                  icon: androidMeta.icon,
-                };
+      {appsOpen && (
+        <AppsDrawerModal
+          open={appsOpen}
+          dock={prefs.dock}
+          androidApps={androidApps}
+          onClose={() => setAppsOpen(false)}
+          onRunBuiltin={(id) => handleRunApp(id)}
+          onTogglePinApp={(id, androidMeta) => {
+            updatePrefs((p) => {
+              const next = p.dock.slice();
+              const existingIdx = next.indexOf(id);
+              const nextCache = { ...(p.androidAppCache || {}) };
+              if (existingIdx >= 0) {
+                next.splice(existingIdx, 1);
+                showToast('Убрано из дока', { sev: 'info' });
+              } else {
+                const emptyIdx = next.indexOf(null);
+                if (emptyIdx >= 0) next[emptyIdx] = id;
+                else next.push(id);
+                if (androidMeta) {
+                  nextCache[androidMeta.packageName] = {
+                    label: androidMeta.label,
+                    icon: androidMeta.icon,
+                  };
+                }
+                showToast('Закреплено в доке', { sev: 'ok' });
               }
-              showToast('Закреплено в доке', { sev: 'ok' });
-            }
-            return { ...p, dock: normalizeDock(next), androidAppCache: nextCache };
-          });
-        }}
-        onOpenApkSettings={() => {
-          setSettingsCat('apk');
-          setSettingsOpen(true);
-        }}
-        onRefreshApps={refreshAndroidAppsList}
-        onToast={showToast}
-      />
+              return { ...p, dock: normalizeDock(next), androidAppCache: nextCache };
+            });
+          }}
+          onOpenApkSettings={() => {
+            setSettingsCat('apk');
+            setSettingsOpen(true);
+          }}
+          onRefreshApps={refreshAndroidAppsList}
+          onToast={showToast}
+        />
+      )}
 
       {/* Settings Modal */}
-      <SettingsModal
-        open={settingsOpen}
-        prefs={prefs}
-        initialCat={settingsCat}
-        gpsActive={!!gpsPos?.live}
-        activeCity={activeCity}
-        gpsCoords={gpsPos ? { lat: gpsPos.lat, lon: gpsPos.lon } : null}
-        androidAppsCount={androidApps.length}
-        onClose={() => setSettingsOpen(false)}
-        onUpdatePrefs={updatePrefs}
-        onRefreshWeather={() => refreshWeather(false)}
-        onStartDrivingTest={() => setDrivingTest(true)}
-        onRefreshAndroidApps={refreshAndroidAppsList}
-        onToast={showToast}
-      />
+      {settingsOpen && (
+        <SettingsModal
+          open={settingsOpen}
+          prefs={prefs}
+          initialCat={settingsCat}
+          gpsActive={!!gpsPos?.live}
+          activeCity={activeCity}
+          gpsCoords={gpsPos ? { lat: gpsPos.lat, lon: gpsPos.lon } : null}
+          androidApps={androidApps}
+          androidAppsCount={androidApps.length}
+          externalMedia={audio.externalState}
+          onClose={() => setSettingsOpen(false)}
+          onUpdatePrefs={updatePrefs}
+          onRefreshWeather={() => refreshWeather(false)}
+          onStartDrivingTest={() => setDrivingTest(true)}
+          onRefreshAndroidApps={refreshAndroidAppsList}
+          onGrantMediaAccess={() => {
+            audio.grantMediaAccess();
+            showToast('Включите «Перехват музыки и радио AutoDash» в настройках', { sev: 'info' });
+          }}
+          onToast={showToast}
+        />
+      )}
 
       {/* Quick Dialogs */}
-      <Dialogs
-        dialog={activeDialog}
-        prefs={prefs}
-        wx={wx}
-        wxFailed={wxFailed}
-        alerts={alerts}
-        trip={trip}
-        fuelPct={fuelPct}
-        onClose={() => setActiveDialog(null)}
-        onRefreshWeather={() => refreshWeather(false)}
-        onUpdatePrefs={updatePrefs}
-        onResetTrip={() => {
-          const fresh: TripState = {
-            distanceKm: 0,
-            durationSec: 0,
-            idleSec: 0,
-            maxSpeed: 0,
-            fuelUsedL: 0,
-            startedAt: Date.now(),
-          };
-          setTrip(fresh);
-          saveTrip(fresh);
-        }}
-        onOpenTelemetryDtc={() => {
-          setTelemetryTab('dtc');
-          setTelemetryOpen(true);
-        }}
-        onOpenTpms={() => {
-          setActiveDialog(null);
-          setTpmsOpen(true);
-        }}
-        onOpenMaintSettings={() => {
-          setActiveDialog(null);
-          setSettingsCat('maint');
-          setSettingsOpen(true);
-        }}
-        onSelectDialog={(d) => setActiveDialog(d)}
-        onToast={showToast}
-      />
+      {activeDialog && (
+        <Dialogs
+          dialog={activeDialog}
+          prefs={prefs}
+          wx={wx}
+          wxFailed={wxFailed}
+          alerts={alerts}
+          trip={trip}
+          fuelPct={fuelPct}
+          onClose={() => setActiveDialog(null)}
+          onRefreshWeather={() => refreshWeather(false)}
+          onUpdatePrefs={updatePrefs}
+          onResetTrip={() => {
+            const fresh: TripState = {
+              distanceKm: 0,
+              durationSec: 0,
+              idleSec: 0,
+              maxSpeed: 0,
+              fuelUsedL: 0,
+              startedAt: Date.now(),
+            };
+            setTrip(fresh);
+            saveTrip(fresh);
+          }}
+          onOpenTelemetryDtc={() => {
+            setTelemetryTab('dtc');
+            setTelemetryOpen(true);
+          }}
+          onOpenTpms={() => {
+            setActiveDialog(null);
+            setTpmsOpen(true);
+          }}
+          onOpenMaintSettings={() => {
+            setActiveDialog(null);
+            setSettingsCat('maint');
+            setSettingsOpen(true);
+          }}
+          onOpenRoadTrip={() => setRoadTripOpen(true)}
+          onSelectDialog={(d) => setActiveDialog(d)}
+          onToast={showToast}
+        />
+      )}
+
+      {/* Pre-Trip Long-Distance Helper Modal */}
+      {roadTripOpen && (
+        <RoadTripModal
+          open={roadTripOpen}
+          prefs={prefs}
+          obd={obd}
+          trip={trip}
+          wx={wx}
+          wxFailed={wxFailed}
+          fuelPct={fuelPct}
+          voltage={voltage}
+          coolantC={coolantC}
+          onClose={() => setRoadTripOpen(false)}
+          onUpdatePrefs={updatePrefs}
+          onRefreshWeather={() => refreshWeather(false)}
+          onOpenMaintenance={() => {
+            setRoadTripOpen(false);
+            setSettingsCat('maint');
+            setSettingsOpen(true);
+          }}
+          onOpenTelemetryDtc={() => {
+            setRoadTripOpen(false);
+            setTelemetryTab('dtc');
+            setTelemetryOpen(true);
+          }}
+          onOpenTelemetryLive={() => {
+            setRoadTripOpen(false);
+            setTelemetryTab('live');
+            setTelemetryOpen(true);
+          }}
+          onOpenTpms={() => {
+            setRoadTripOpen(false);
+            setTpmsOpen(true);
+          }}
+          onOpenTires={() => {
+            setRoadTripOpen(false);
+            setActiveDialog('tire');
+          }}
+          onOpenOfflineMaps={() => {
+            setRoadTripOpen(false);
+            setSettingsCat('wx');
+            setSettingsOpen(true);
+          }}
+          onToast={showToast}
+        />
+      )}
 
       {/* Centered HUD Notification */}
       {toast && (

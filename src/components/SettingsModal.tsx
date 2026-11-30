@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  Activity,
   ArrowUpDown,
   Bell,
   Bluetooth,
@@ -10,47 +11,61 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  CircleGauge,
   CloudSun,
   Contrast,
+  Cpu,
   Disc,
   Download,
+  Droplets,
   ExternalLink,
   Eye,
   EyeOff,
+  Flame,
   FolderOpen,
   Fuel,
+  Gauge,
   HardDrive,
   Info,
   KeyRound,
   Lock,
   Map as MapIcon,
   MapPin,
+  Music,
   Navigation,
   Palette,
   Plus,
   Radio,
   RefreshCw,
   RotateCcw,
+  Search,
   Settings,
   Shield,
   Signal,
   Smartphone,
   Thermometer,
+  ThermometerSnowflake,
   Trash2,
   Upload,
+  Wand2,
   Wifi,
+  Wind,
   Wrench,
   X,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
+  type AndroidAppInfo,
+  type ExternalMediaSessionState,
   isAndroidApk,
   openAndroidHomeChooser,
   openAndroidSystemSettings,
+  openExternalMediaListenerSettings,
 } from '../services/androidBridge';
 import type {
   CityCoord,
   CustomMaintenanceItem,
+  EffectsMode,
   FontFamilyKey,
   FontSizeIdx,
   MaintenanceIconId,
@@ -66,6 +81,7 @@ import type {
   TireCountryCode,
 } from '../types/launcher';
 import { QUICK_MAP_APPS, getQuickMapOption } from '../utils/externalMaps';
+import { QUICK_MUSIC_APPS, getQuickMusicLabel, getQuickMusicOption } from '../utils/externalMusic';
 import {
   MAINTENANCE_PRESETS,
   MONTHS_SHORT_RU,
@@ -95,12 +111,13 @@ import {
   normalizeStatusBarConfig,
 } from '../utils/storage';
 import { DEFAULT_CITY, searchCities } from '../utils/weather';
+import { classifyFps, measureFps } from '../utils/perf';
 import { MaintenanceIcon } from './MaintenanceIcon';
 import { getEnvGoogleMapsApiKey, isValidMapsApiKey } from './MapPanel';
 import { NumericInput } from './NumericInput';
 import { SegmentedSwitch } from './SegmentedSwitch';
 
-export type SettingsCategory = 'view' | 'bar' | 'wx' | 'maint' | 'safe' | 'apk';
+export type SettingsCategory = 'view' | 'bar' | 'wx' | 'media' | 'maint' | 'safe' | 'apk';
 
 type MaintWizardStep = 'preset' | 'customTitle' | 'icon' | 'mode' | 'mileage' | 'time' | 'date';
 
@@ -119,21 +136,31 @@ interface MaintWizardDraft {
   lastYear: number;
 }
 
-const STATUS_ICON_META: Record<StatusBarIconId, { label: string; icon: React.ReactNode }> = {
-  fuel: { label: 'OBD Уровень топлива', icon: <Fuel className="w-5 h-5 shrink-0" /> },
-  coolant: { label: 'OBD Температура ОЖ', icon: <Thermometer className="w-5 h-5 shrink-0" /> },
-  voltage: { label: 'Напряжение', icon: <CarBattery className="w-5 h-5 shrink-0" /> },
-  weather: { label: 'Погода', icon: <CloudSun className="w-5 h-5 shrink-0" /> },
-  maint: { label: 'Статус обслуживания', icon: <Wrench className="w-5 h-5 shrink-0" /> },
-  data: { label: 'Передача данных', icon: <ArrowUpDown className="w-5 h-5 shrink-0" /> },
-  gsm: { label: 'Сеть GSM', icon: <Signal className="w-5 h-5 shrink-0" /> },
-  wifi: { label: 'WiFi', icon: <Wifi className="w-5 h-5 shrink-0" /> },
-  bt: { label: 'Bluetooth', icon: <Bluetooth className="w-5 h-5 shrink-0" /> },
-  gps: { label: 'GPS', icon: <MapPin className="w-5 h-5 shrink-0" /> },
-  hotspot: { label: 'Точка доступа', icon: <Radio className="w-5 h-5 shrink-0" /> },
-  alerts: { label: 'Уведомления', icon: <Bell className="w-5 h-5 shrink-0" /> },
-  wakelock: { label: 'Экран активен', icon: <Lock className="w-5 h-5 shrink-0" /> },
-  theme: { label: 'Смена темы', icon: <Contrast className="w-5 h-5 shrink-0" /> },
+type StatusIconGroup = 'system' | 'obd';
+
+const STATUS_ICON_META: Record<StatusBarIconId, { label: string; group: StatusIconGroup; icon: React.ReactNode }> = {
+  fuel: { label: 'Уровень топлива', group: 'obd', icon: <Fuel className="w-5 h-5 shrink-0" /> },
+  coolant: { label: 'Температура ОЖ', group: 'obd', icon: <Thermometer className="w-5 h-5 shrink-0" /> },
+  voltage: { label: 'Напряжение АКБ', group: 'obd', icon: <CarBattery className="w-5 h-5 shrink-0" /> },
+  rpm: { label: 'Обороты двигателя', group: 'obd', icon: <Gauge className="w-5 h-5 shrink-0" /> },
+  speed: { label: 'Скорость (ЭБУ)', group: 'obd', icon: <CircleGauge className="w-5 h-5 shrink-0" /> },
+  oilTemp: { label: 'Температура масла', group: 'obd', icon: <Droplets className="w-5 h-5 shrink-0" /> },
+  oilPress: { label: 'Давление масла', group: 'obd', icon: <Activity className="w-5 h-5 shrink-0" /> },
+  cons: { label: 'Мгновенный расход', group: 'obd', icon: <Flame className="w-5 h-5 shrink-0" /> },
+  load: { label: 'Нагрузка двигателя', group: 'obd', icon: <Cpu className="w-5 h-5 shrink-0" /> },
+  iat: { label: 'Температура впуска', group: 'obd', icon: <Wind className="w-5 h-5 shrink-0" /> },
+  outTemp: { label: 'За бортом (ЭБУ)', group: 'obd', icon: <ThermometerSnowflake className="w-5 h-5 shrink-0" /> },
+  weather: { label: 'Погода', group: 'system', icon: <CloudSun className="w-5 h-5 shrink-0" /> },
+  maint: { label: 'Статус обслуживания', group: 'system', icon: <Wrench className="w-5 h-5 shrink-0" /> },
+  data: { label: 'Передача данных', group: 'system', icon: <ArrowUpDown className="w-5 h-5 shrink-0" /> },
+  gsm: { label: 'Сеть GSM', group: 'system', icon: <Signal className="w-5 h-5 shrink-0" /> },
+  wifi: { label: 'WiFi', group: 'system', icon: <Wifi className="w-5 h-5 shrink-0" /> },
+  bt: { label: 'Bluetooth', group: 'system', icon: <Bluetooth className="w-5 h-5 shrink-0" /> },
+  gps: { label: 'GPS', group: 'system', icon: <MapPin className="w-5 h-5 shrink-0" /> },
+  hotspot: { label: 'Точка доступа', group: 'system', icon: <Radio className="w-5 h-5 shrink-0" /> },
+  alerts: { label: 'Уведомления', group: 'system', icon: <Bell className="w-5 h-5 shrink-0" /> },
+  wakelock: { label: 'Экран активен', group: 'system', icon: <Lock className="w-5 h-5 shrink-0" /> },
+  theme: { label: 'Смена темы', group: 'system', icon: <Contrast className="w-5 h-5 shrink-0" /> },
 };
 
 interface SettingsModalProps {
@@ -143,12 +170,15 @@ interface SettingsModalProps {
   gpsActive: boolean;
   activeCity?: CityCoord;
   gpsCoords?: { lat: number; lon: number } | null;
+  androidApps?: AndroidAppInfo[];
   androidAppsCount?: number;
+  externalMedia?: ExternalMediaSessionState | null;
   onClose: () => void;
   onUpdatePrefs: (updater: (prev: Prefs) => Prefs) => void;
   onRefreshWeather: () => void;
   onStartDrivingTest: () => void;
   onRefreshAndroidApps?: () => void;
+  onGrantMediaAccess?: () => void;
   onToast: (msg: string, opts?: { sev?: 'bad' | 'warn' | 'ok' | 'info' }) => void;
 }
 
@@ -159,12 +189,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   gpsActive,
   activeCity,
   gpsCoords,
+  androidApps = [],
   androidAppsCount = 0,
+  externalMedia,
   onClose,
   onUpdatePrefs,
   onRefreshWeather,
   onStartDrivingTest,
   onRefreshAndroidApps,
+  onGrantMediaAccess,
   onToast,
 }) => {
   const [cat, setCat] = useState<SettingsCategory>(initialCat);
@@ -191,6 +224,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [showOsmGuide, setShowOsmGuide] = useState(false);
   const [showAdvancedMap, setShowAdvancedMap] = useState(false);
   const [showOfflineInfo, setShowOfflineInfo] = useState(false);
+  const [musicAppQuery, setMusicAppQuery] = useState('');
   const [maintWizard, setMaintWizard] = useState<MaintWizardDraft | null>(null);
   const [selectedCustomId, setSelectedCustomId] = useState<string | null>(null);
   const [offlineRadiusKm, setOfflineRadiusKm] = useState<5 | 15 | 25>(15);
@@ -200,6 +234,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const offlineAbortRef = useRef<AbortController | null>(null);
   const offlineMapInputRef = useRef<HTMLInputElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const contentScrollRef = useRef<HTMLDivElement | null>(null);
+  const [fpsTesting, setFpsTesting] = useState(false);
   const pwa = usePWAInstall();
 
   const refreshOfflineStats = React.useCallback(() => {
@@ -227,6 +263,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     prefs.map.osmTileApiKey,
     refreshOfflineStats,
   ]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const el = contentScrollRef.current;
+    if (!el) return;
+    const prevBehavior = el.style.scrollBehavior;
+    el.style.scrollBehavior = 'auto';
+    el.scrollTop = 0;
+    el.style.scrollBehavior = prevBehavior;
+  }, [open, cat, barSubCat]);
 
   if (!open) return null;
 
@@ -377,6 +423,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     { id: 'view', label: 'Внешний вид', icon: <Palette className="w-4 h-4" /> },
     { id: 'bar', label: 'Строка состояния', icon: <Bell className="w-4 h-4" /> },
     { id: 'wx', label: 'Карта и погода', icon: <CloudSun className="w-4 h-4" /> },
+    { id: 'media', label: 'Музыка', icon: <Music className="w-4 h-4" /> },
     { id: 'maint', label: 'Обслуживание', icon: <Car className="w-4 h-4" /> },
     { id: 'safe', label: 'Безопасность', icon: <Shield className="w-4 h-4" /> },
     { id: 'apk', label: 'Android и APK', icon: <Smartphone className="w-4 h-4" /> },
@@ -470,7 +517,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <h4 className="text-base font-semibold">{activeCat?.label}</h4>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto scroll-smooth p-4 md:p-6">
+            <div ref={contentScrollRef} className="flex-1 min-h-0 overflow-y-auto scroll-smooth p-4 md:p-6">
               <div className="max-w-3xl mx-auto space-y-4 pb-4">
             {cat === 'view' && (
               <>
@@ -592,6 +639,96 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   checked={prefs.wakeLock}
                   onChange={(v) => setField('wakeLock', v)}
                 />
+
+                <div className="space-y-2.5 pt-1">
+                  <h5 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)] px-1">
+                    Производительность
+                  </h5>
+                  <div className="rounded-2xl bg-[var(--panel2)] divide-y divide-[var(--bd)] overflow-hidden">
+                    <div className="p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="w-10 h-10 rounded-xl bg-[var(--field)] grid place-items-center text-[var(--muted)] shrink-0">
+                          <Wand2 className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <b className="block text-sm font-semibold">Эффекты</b>
+                          <small className="block text-xs text-[var(--muted)]">
+                            «Выключены» убирают размытие, свечение, анимации и тени текста
+                          </small>
+                        </div>
+                      </div>
+                      <SegmentedSwitch
+                        ariaLabel="Режим эффектов"
+                        size="sm"
+                        value={prefs.effects || 'auto'}
+                        onChange={(v) => setField('effects', v as EffectsMode)}
+                        className="shrink-0"
+                        options={[
+                          { value: 'auto', label: 'Авто' },
+                          { value: 'on', label: 'Вкл' },
+                          { value: 'off', label: 'Выкл' },
+                        ]}
+                      />
+                    </div>
+
+                    <div className="p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="w-10 h-10 rounded-xl bg-[var(--field)] grid place-items-center text-[var(--muted)] shrink-0">
+                          <Gauge className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <b className="block text-sm font-semibold">Проверка скорости</b>
+                          <p className="text-xs text-[var(--muted)] leading-relaxed">
+                            «Авто» замеряет частоту кадров и предложит отключить эффекты, если устройство тормозит.
+                            {prefs.lastFps != null && (
+                              <>
+                                {' '}
+                                <strong className="font-semibold text-[var(--text)]">
+                                  Последний замер: {prefs.lastFps} кадров/с ({classifyFps(prefs.lastFps).label}).
+                                </strong>
+                              </>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={fpsTesting}
+                        onClick={async () => {
+                          setFpsTesting(true);
+                          const fps = await measureFps(1200);
+                          setFpsTesting(false);
+                          const res = classifyFps(fps);
+                          onUpdatePrefs((p) => ({ ...p, lastFps: fps }));
+                          onToast(`Замер: ${fps} кадров/с (${res.label})`, {
+                            sev: res.low ? 'warn' : 'ok',
+                          });
+                        }}
+                        className="px-4 py-2.5 rounded-xl bg-[var(--field)] hover:brightness-110 border border-[var(--bd)] text-xs font-semibold uppercase tracking-wider transition-all disabled:opacity-60 shrink-0"
+                      >
+                        {fpsTesting ? 'Замер…' : 'Проверить'}
+                      </button>
+                    </div>
+
+                    {prefs.lastFps != null && classifyFps(prefs.lastFps).low && prefs.effects !== 'off' && (
+                      <div className="px-4 py-3 bg-[#f5c02e]/10 flex flex-wrap items-center justify-between gap-2.5">
+                        <span className="text-xs text-[#f5c02e] font-medium">
+                          Низкая частота кадров ({prefs.lastFps} кадров/с). Рекомендуется отключить эффекты для плавности.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setField('effects', 'off');
+                            onToast('Эффекты отключены', { sev: 'ok' });
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-[#f5c02e] text-[#141720] text-xs font-semibold shrink-0 hover:brightness-105"
+                        >
+                          Отключить эффекты
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
 
                 {!pwa.isInstalled && (
                   <div className="p-4 rounded-2xl bg-[var(--panel2)] flex flex-wrap items-center justify-between gap-3">
@@ -794,7 +931,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                   </>
                 ) : (
-                  <div className="space-y-3.5">
+                  <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                       <p className="text-sm text-[var(--text)] font-medium">
                         Настройки значков (нажмите и удерживайте для перемещения и сортировки)
@@ -808,13 +945,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               ...p.st,
                               iconOrder: DEFAULT_STATUS_BAR_ICON_ORDER.slice(),
                               hiddenIcons: DEFAULT_STATUS_BAR_HIDDEN_ICONS.slice(),
+                              hs: 1,
                               bl: 1,
-                              wk: 1,
+                              wk: 0,
                               th: 1,
                               wf: 0,
                               bt: 0,
                               md: 1,
-                              hs: 0,
                             },
                           }));
                           onToast('Порядок и состав значков сброшены', { sev: 'info' });
@@ -826,40 +963,92 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 select-none touch-none">
-                      {iconOrder.map((id) => {
-                        const meta = STATUS_ICON_META[id];
-                        if (!meta) return null;
-                        const enabled = !hiddenSet.has(id);
-                        const isDragging = dragIconId === id;
+                    {(() => {
+                      const activeOrder = iconOrder.filter((id) => !hiddenSet.has(id) && STATUS_ICON_META[id]);
+                      const systemIds = iconOrder.filter((id) => STATUS_ICON_META[id]?.group === 'system');
+                      const obdIds = iconOrder.filter((id) => STATUS_ICON_META[id]?.group === 'obd');
+
+                      const renderIconGroup = (title: string, ids: StatusBarIconId[]) => {
+                        const enabledCount = ids.filter((id) => !hiddenSet.has(id)).length;
                         return (
-                          <button
-                            key={id}
-                            type="button"
-                            data-sb-icon-id={id}
-                            onPointerDown={(e) => handleIconPointerDown(id, e)}
-                            onClick={() => {
-                              if (suppressNextClickRef.current) return;
-                              toggleBarIcon(id);
-                            }}
-                            aria-pressed={enabled}
-                            className={`flex items-center gap-3 min-h-[64px] px-4 py-3 rounded-2xl border text-left transition-all cursor-grab active:cursor-grabbing ${
-                              isDragging
-                                ? 'scale-[1.04] ring-2 ring-[var(--blue)] shadow-2xl z-10 bg-[var(--panel2)] border-[var(--blue)] text-[var(--text)]'
-                                : enabled
-                                ? 'bg-[var(--panel2)] border-[var(--bd)] text-[var(--text)] hover:brightness-105'
-                                : 'bg-[var(--bg)]/75 border-transparent text-[var(--dim)] opacity-70 hover:opacity-90'
-                            }`}
-                          >
-                            <span className={enabled ? 'text-[var(--text)]' : 'text-[var(--dim)]'}>{meta.icon}</span>
-                            <span className="text-xs sm:text-sm font-medium leading-tight">{meta.label}</span>
-                          </button>
+                          <div className="space-y-2.5">
+                            <div className="flex items-center justify-between px-1">
+                              <h5 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                                {title}
+                              </h5>
+                              <span className="text-xs text-[var(--muted)] tabular-nums">
+                                {enabledCount} / {ids.length}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 select-none touch-none">
+                              {ids.map((id) => {
+                                const meta = STATUS_ICON_META[id];
+                                if (!meta) return null;
+                                const enabled = !hiddenSet.has(id);
+                                const isDragging = dragIconId === id;
+                                return (
+                                  <button
+                                    key={id}
+                                    type="button"
+                                    data-sb-icon-id={id}
+                                    onPointerDown={(e) => handleIconPointerDown(id, e)}
+                                    onClick={() => {
+                                      if (suppressNextClickRef.current) return;
+                                      toggleBarIcon(id);
+                                    }}
+                                    aria-pressed={enabled}
+                                    className={`flex items-center gap-3 min-h-[64px] px-4 py-3 rounded-2xl border text-left transition-all cursor-grab active:cursor-grabbing ${
+                                      isDragging
+                                        ? 'scale-[1.04] ring-2 ring-[var(--blue)] shadow-2xl z-10 bg-[var(--panel2)] border-[var(--blue)] text-[var(--text)]'
+                                        : enabled
+                                        ? 'bg-[var(--panel2)] border-[var(--bd)] text-[var(--text)] hover:brightness-105'
+                                        : 'bg-[var(--bg)]/75 border-transparent text-[var(--dim)] opacity-70 hover:opacity-90'
+                                    }`}
+                                  >
+                                    <span className={enabled ? 'text-[var(--text)]' : 'text-[var(--dim)]'}>
+                                      {meta.icon}
+                                    </span>
+                                    <span className="text-xs sm:text-sm font-medium leading-tight">{meta.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
                         );
-                      })}
-                    </div>
+                      };
+
+                      return (
+                        <div className="space-y-5">
+                          <div className="p-3 rounded-2xl bg-[var(--bg)]/70 border border-[var(--bd)] space-y-2">
+                            <div className="flex items-center justify-between text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
+                              <span>Текущий порядок в строке</span>
+                              <span className="tabular-nums">{activeOrder.length} активн.</span>
+                            </div>
+                            {activeOrder.length > 0 ? (
+                              <div className="flex items-center gap-3 overflow-x-auto no-scrollbar py-0.5 text-[var(--text)]">
+                                {activeOrder.map((id) => (
+                                  <span
+                                    key={id}
+                                    title={STATUS_ICON_META[id].label}
+                                    className="inline-flex items-center shrink-0 opacity-90"
+                                  >
+                                    {STATUS_ICON_META[id].icon}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-[var(--dim)]">Все значки скрыты</p>
+                            )}
+                          </div>
+
+                          {renderIconGroup('Системные', systemIds)}
+                          {renderIconGroup('OBD показатели', obdIds)}
+                        </div>
+                      );
+                    })()}
 
                     <p className="text-xs text-[var(--muted)] px-1">
-                      Нажмите на карточку, чтобы включить или скрыть значок в строке состояния. Зажмите и перетащите карточку, чтобы изменить порядок.
+                      Нажмите на карточку, чтобы включить или скрыть значок в строке состояния. Зажмите и перетащите карточку, чтобы изменить порядок (в том числе между разделами).
                     </p>
                   </div>
                 )}
@@ -1678,6 +1867,285 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               );
             })()}
 
+            {cat === 'media' && (() => {
+              const musicCfg = prefs.music || { quickMusicApp: 'builtin' as const, interceptSystemMedia: true };
+              const interceptEnabled = musicCfg.interceptSystemMedia !== false;
+              const selectedLabel = getQuickMusicLabel(musicCfg);
+              const q = musicAppQuery.trim().toLowerCase();
+              const filteredApps = q
+                ? androidApps.filter(
+                    (a) =>
+                      a.label.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q)
+                  )
+                : androidApps;
+
+              return (
+                <>
+                  <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Radio className="w-4 h-4 text-[var(--blue)] shrink-0" />
+                      <span className="text-sm font-semibold">
+                        Перехват любой музыки и радио
+                      </span>
+                    </div>
+
+                    <ToggleRow
+                      label="Встроить внешний звук в плеер AutoDash"
+                      hint="Автоматически отображает обложку, название, артиста и управление из Яндекс Музыки, Spotify, VK, YouTube Music, Poweramp, AIMP, радио и Bluetooth"
+                      checked={interceptEnabled}
+                      onChange={(v) => {
+                        onUpdatePrefs((p) => ({
+                          ...p,
+                          music: {
+                            ...(p.music || { quickMusicApp: 'builtin' }),
+                            interceptSystemMedia: v,
+                          },
+                        }));
+                        onToast(v ? 'Перехват медиа включён' : 'Перехват медиа выключен', { sev: 'info' });
+                      }}
+                    />
+
+                    {interceptEnabled && (
+                      apkActive ? (
+                        externalMedia?.hasPermission ? (
+                          <div className="p-3 rounded-xl bg-[var(--field)] border border-[var(--bd)] space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="flex items-center gap-1.5 text-[var(--ok)] font-medium">
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                Доступ к медиасессиям разрешён
+                              </span>
+                              {externalMedia.hasSession && (
+                                <span className="text-[var(--blue)] font-medium truncate max-w-[45%]">
+                                  {externalMedia.appLabel || externalMedia.packageName}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-[var(--muted)] truncate">
+                              {externalMedia.hasSession
+                                ? `Сейчас: ${externalMedia.title || 'Без названия'}${externalMedia.artist ? ` — ${externalMedia.artist}` : ''}`
+                                : 'Запустите любой плеер или радио — трек появится в AutoDash автоматически.'}
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="p-3 rounded-xl bg-[var(--warn)]/10 border border-[var(--warn)]/35 space-y-2.5">
+                            <p className="text-xs text-[var(--text)] leading-relaxed">
+                              Чтобы перехватывать названия треков, радиостанций, обложки и полную синхронизацию прогресса в Android APK, разрешите доступ к уведомлениям для AutoDash.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const ok = onGrantMediaAccess
+                                  ? (onGrantMediaAccess(), true)
+                                  : openExternalMediaListenerSettings();
+                                if (ok) {
+                                  onToast('Включите «Перехват музыки и радио AutoDash»', { sev: 'info' });
+                                }
+                              }}
+                              className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-semibold flex items-center justify-center gap-1.5"
+                            >
+                              <Shield className="w-3.5 h-3.5" />
+                              Выдать доступ к уведомлениям
+                            </button>
+                          </div>
+                        )
+                      ) : (
+                        <p className="text-xs text-[var(--muted)] leading-relaxed">
+                          В браузере/PWA перехват других приложений ограничен песочницей — работают локальные аудиофайлы и аппаратные кнопки медиа. В Android APK плеер перехватывает любые музыкальные и радио-приложения.
+                        </p>
+                      )
+                    )}
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Music className="w-4 h-4 text-[var(--blue)] shrink-0" />
+                        <span className="text-sm font-semibold truncate">
+                          Приложение для кнопки «Музыка»
+                        </span>
+                      </div>
+                      <span className="text-xs font-medium text-[var(--blue)] truncate shrink-0 max-w-[45%]">
+                        {selectedLabel}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-[var(--muted)] leading-relaxed">
+                      Выберите, какой плеер или музыкальный сервис открывать при нажатии на иконку ноты в нижней панели.
+                    </p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {QUICK_MUSIC_APPS.map((opt) => {
+                        const active = musicCfg.quickMusicApp === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              onUpdatePrefs((p) => ({
+                                ...p,
+                                music: {
+                                  ...(p.music || { quickMusicApp: 'builtin' }),
+                                  quickMusicApp: opt.id,
+                                },
+                              }));
+                              onToast(`Кнопка «Музыка»: ${opt.label}`, { sev: 'info' });
+                            }}
+                            className={`flex items-center justify-between gap-2.5 p-3 rounded-xl border text-left transition-colors ${
+                              active
+                                ? 'bg-[var(--blue)]/14 border-[var(--blue)] text-[var(--text)]'
+                                : 'bg-[var(--field)] border-[var(--bd)] hover:border-[var(--blue)]/50 text-[var(--text)]'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <b className="block text-sm font-semibold truncate">{opt.label}</b>
+                              <small className="block text-[0.7rem] text-[var(--muted)] truncate">
+                                {opt.hint}
+                              </small>
+                            </div>
+                            {active && <CheckCircle2 className="w-4 h-4 text-[var(--blue)] shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {musicCfg.quickMusicApp === 'custom' && (
+                    <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold">Выбор приложения Android (APK)</span>
+                        {apkActive && onRefreshAndroidApps && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onRefreshAndroidApps();
+                              onToast('Список приложений обновлён', { sev: 'ok' });
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-[var(--field)] border border-[var(--bd)] text-xs font-medium flex items-center gap-1.5"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            Обновить
+                          </button>
+                        )}
+                      </div>
+
+                      {androidApps.length > 0 ? (
+                        <>
+                          <div className="relative">
+                            <Search className="w-4 h-4 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              value={musicAppQuery}
+                              onChange={(e) => setMusicAppQuery(e.target.value)}
+                              placeholder="Поиск приложения или пакета..."
+                              className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm"
+                            />
+                          </div>
+                          <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
+                            {filteredApps.length === 0 ? (
+                              <p className="text-xs text-[var(--muted)] py-3 text-center">Ничего не найдено</p>
+                            ) : (
+                              filteredApps.map((app) => {
+                                const selected = musicCfg.customPackageName === app.packageName;
+                                return (
+                                  <button
+                                    key={app.packageName}
+                                    type="button"
+                                    onClick={() => {
+                                      onUpdatePrefs((p) => ({
+                                        ...p,
+                                        music: {
+                                          ...(p.music || { quickMusicApp: 'custom' }),
+                                          quickMusicApp: 'custom',
+                                          customPackageName: app.packageName,
+                                          customLabel: app.label,
+                                        },
+                                      }));
+                                      onToast(`Выбрано: ${app.label}`, { sev: 'ok' });
+                                    }}
+                                    className={`w-full flex items-center gap-3 p-2.5 rounded-xl border text-left transition-colors ${
+                                      selected
+                                        ? 'bg-[var(--blue)]/14 border-[var(--blue)]'
+                                        : 'bg-[var(--field)] border-[var(--bd)] hover:border-[var(--blue)]/50'
+                                    }`}
+                                  >
+                                    {app.icon ? (
+                                      <img
+                                        src={app.icon}
+                                        alt=""
+                                        className="w-8 h-8 rounded-lg object-contain shrink-0"
+                                      />
+                                    ) : (
+                                      <Smartphone className="w-6 h-6 text-[var(--muted)] shrink-0" />
+                                    )}
+                                    <div className="min-w-0 flex-1">
+                                      <b className="block text-sm font-medium truncate">{app.label}</b>
+                                      <small className="block text-[0.7rem] text-[var(--muted)] font-mono truncate">
+                                        {app.packageName}
+                                      </small>
+                                    </div>
+                                    {selected && <CheckCircle2 className="w-4 h-4 text-[var(--blue)] shrink-0" />}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="space-y-2">
+                          <p className="text-xs text-[var(--muted)]">
+                            {apkActive
+                              ? 'Список приложений пуст. Нажмите «Обновить» или введите package name вручную.'
+                              : 'В браузерной версии список Android-приложений недоступен. Вы можете указать package name заранее для APK:'}
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input
+                              value={musicCfg.customLabel || ''}
+                              maxLength={64}
+                              onChange={(e) =>
+                                onUpdatePrefs((p) => ({
+                                  ...p,
+                                  music: {
+                                    ...(p.music || { quickMusicApp: 'custom' }),
+                                    quickMusicApp: 'custom',
+                                    customLabel: e.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder="Название (например: Poweramp)"
+                              className="px-3 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm"
+                            />
+                            <input
+                              value={musicCfg.customPackageName || ''}
+                              maxLength={128}
+                              onChange={(e) =>
+                                onUpdatePrefs((p) => ({
+                                  ...p,
+                                  music: {
+                                    ...(p.music || { quickMusicApp: 'custom' }),
+                                    quickMusicApp: 'custom',
+                                    customPackageName: e.target.value.trim(),
+                                  },
+                                }))
+                              }
+                              placeholder="Пакет (com.maxmpz.audioplayer)"
+                              className="px-3 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm font-mono"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {musicCfg.quickMusicApp !== 'builtin' && musicCfg.quickMusicApp !== 'custom' && (
+                    <div className="p-3.5 rounded-2xl bg-[var(--panel2)] text-xs text-[var(--muted)] flex items-center justify-between gap-2">
+                      <span>
+                        В Android APK запустится установленное приложение ({getQuickMusicOption(musicCfg.quickMusicApp).androidPackage}), в браузере откроется веб-версия.
+                      </span>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+
             {cat === 'maint' && (() => {
               const oilLeft = Math.max(0, Math.round(prefs.m.oilAt + prefs.m.oi - prefs.m.odo));
               const svcLeft = Math.max(0, Math.round(prefs.m.toAt + prefs.m.si - prefs.m.odo));
@@ -2105,7 +2573,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </span>
                   <ToggleRow
                     label="Обслуживание на главном экране"
-                    hint="В верхнем виджете показываются ближайшие параметры (масло, ТО, резина, другое). Напоминания всё равно появляются, даже если выключено."
+                    hint="В верхнем виджете показываются 2 ближайших по срочности параметра (масло, ТО, резина, другое). Напоминания всё равно появляются, даже если выключено."
                     checked={prefs.m.showNearestOnHome !== false}
                     onChange={(v) =>
                       onUpdatePrefs((p) => ({

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { areEffectsDisabled } from '../utils/perf';
 
 export function shortestAngleDelta(fromDeg: number, toDeg: number): number {
   return ((((toDeg - fromDeg) % 360) + 540) % 360) - 180;
@@ -18,6 +19,7 @@ interface SmoothOptions {
  */
 export function useSmoothNumber(target: number, options: SmoothOptions = {}): number {
   const { tauMs = 145, epsilon = 0.03, enabled = true } = options;
+  const active = enabled && !areEffectsDisabled();
   const safeTarget = Number.isFinite(target) ? target : 0;
 
   const [value, setValue] = useState(safeTarget);
@@ -29,7 +31,7 @@ export function useSmoothNumber(target: number, options: SmoothOptions = {}): nu
   targetRef.current = safeTarget;
 
   useEffect(() => {
-    if (!enabled) {
+    if (!active) {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -70,7 +72,7 @@ export function useSmoothNumber(target: number, options: SmoothOptions = {}): nu
     };
 
     rafRef.current = requestAnimationFrame(step);
-  }, [safeTarget, tauMs, epsilon, enabled]);
+  }, [safeTarget, tauMs, epsilon, active]);
 
   useEffect(() => {
     return () => {
@@ -90,6 +92,7 @@ export function useSmoothNumber(target: number, options: SmoothOptions = {}): nu
  */
 export function useSmoothAngle(targetDeg: number | null, options: SmoothOptions = {}): number {
   const { tauMs = 190, epsilon = 0.05, enabled = true } = options;
+  const active = enabled && !areEffectsDisabled();
   const hasValidTarget = targetDeg !== null && Number.isFinite(targetDeg);
   const normalizedTarget = hasValidTarget ? (((targetDeg as number) % 360) + 360) % 360 : 0;
 
@@ -107,7 +110,7 @@ export function useSmoothAngle(targetDeg: number | null, options: SmoothOptions 
     }
 
     // Snap immediately on very first valid fix or when animation disabled
-    if (!hadFixRef.current || !enabled) {
+    if (!hadFixRef.current || !active) {
       hadFixRef.current = true;
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
@@ -153,7 +156,7 @@ export function useSmoothAngle(targetDeg: number | null, options: SmoothOptions 
     };
 
     rafRef.current = requestAnimationFrame(step);
-  }, [hasValidTarget, normalizedTarget, tauMs, epsilon, enabled]);
+  }, [hasValidTarget, normalizedTarget, tauMs, epsilon, active]);
 
   useEffect(() => {
     return () => {

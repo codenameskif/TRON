@@ -29,7 +29,7 @@ interface AppsDrawerModalProps {
   onToast: (msg: string, opts?: { sev?: 'bad' | 'warn' | 'ok' | 'info' }) => void;
 }
 
-const BUILTIN_IDS: BuiltinAppId[] = ['map', 'tel', 'trip', 'media', 'wx', 'phone', 'set'];
+const BUILTIN_IDS: BuiltinAppId[] = ['map', 'tel', 'trip', 'roadtrip', 'media', 'wx', 'phone', 'set'];
 
 export const AppsDrawerModal: React.FC<AppsDrawerModalProps> = ({
   open,

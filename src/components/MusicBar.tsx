@@ -6,6 +6,7 @@ import {
   Pause,
   Play,
   Plus,
+  Radio,
   Repeat,
   Repeat1,
   Shuffle,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { AudioTrack } from '../types/launcher';
 import { fmtTrackTime } from '../utils/format';
+import { MusicVisualizer } from './MusicVisualizer';
 
 interface MusicBarProps {
   currentTrack: AudioTrack | null;
@@ -28,6 +30,9 @@ interface MusicBarProps {
   shuffle: boolean;
   repeat: 'none' | 'all' | 'one';
   collapsed?: boolean;
+  needsMediaPermission?: boolean;
+  onOpenSourceApp?: () => void;
+  onGrantMediaAccess?: () => void;
   onToggleCollapse?: () => void;
   onTogglePlay: () => void;
   onPrev: () => void;
@@ -38,6 +43,7 @@ interface MusicBarProps {
   onRemoveTrack: (id: string) => void;
   onToggleShuffle: () => void;
   onCycleRepeat: () => void;
+  getFrequencyData?: (out: Uint8Array<ArrayBuffer>) => boolean;
 }
 
 export const MusicBar: React.FC<MusicBarProps> = ({
@@ -51,6 +57,9 @@ export const MusicBar: React.FC<MusicBarProps> = ({
   shuffle,
   repeat,
   collapsed = false,
+  needsMediaPermission = false,
+  onOpenSourceApp,
+  onGrantMediaAccess,
   onToggleCollapse,
   onTogglePlay,
   onPrev,
@@ -61,6 +70,7 @@ export const MusicBar: React.FC<MusicBarProps> = ({
   onRemoveTrack,
   onToggleShuffle,
   onCycleRepeat,
+  getFrequencyData,
 }) => {
   const [playlistOpen, setPlaylistOpen] = useState(false);
 
@@ -204,9 +214,19 @@ export const MusicBar: React.FC<MusicBarProps> = ({
         {/* Cover + Track info */}
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
-            onClick={() => onPickFiles(false)}
-            title="Нажмите, чтобы выбрать треки"
-            aria-label="Выбрать аудиофайлы"
+            onClick={() => {
+              if (currentTrack?.isExternal && onOpenSourceApp) {
+                onOpenSourceApp();
+              } else {
+                onPickFiles(false);
+              }
+            }}
+            title={
+              currentTrack?.isExternal
+                ? `Открыть ${currentTrack.sourceApp || 'приложение'}`
+                : 'Нажмите, чтобы выбрать треки'
+            }
+            aria-label={currentTrack?.isExternal ? 'Открыть приложение плеера' : 'Выбрать аудиофайлы'}
             className="w-9 h-9 shrink-0 rounded-lg overflow-hidden cursor-pointer hover:opacity-90 transition-opacity"
             style={{
               background: currentTrack?.art
@@ -219,9 +239,17 @@ export const MusicBar: React.FC<MusicBarProps> = ({
               {currentTrack ? currentTrack.title : 'Нет трека'}
             </b>
             <div className="flex items-center gap-1.5 text-[0.6875rem] text-[var(--muted)] truncate leading-tight mt-0.5">
+              {currentTrack?.isExternal && currentTrack.sourceApp && (
+                <span className="inline-flex items-center gap-1 text-[var(--blue)] font-medium shrink-0">
+                  <Radio className="w-3 h-3" />
+                  {currentTrack.sourceApp} ·
+                </span>
+              )}
               <span className="truncate">
                 {currentTrack
-                  ? currentTrack.artist || currentTrack.album || 'Локальный файл'
+                  ? currentTrack.artist || currentTrack.album || (currentTrack.isExternal ? 'Музыка / Радио' : 'Локальный файл')
+                  : needsMediaPermission
+                  ? 'Разрешите перехват музыки или выберите файлы'
                   : 'Нажмите на обложку для выбора'}
               </span>
               {duration > 0 && (
@@ -231,30 +259,56 @@ export const MusicBar: React.FC<MusicBarProps> = ({
               )}
             </div>
           </div>
+          {currentTrack && (
+            <div className="hidden sm:block w-11 h-5 shrink-0 overflow-hidden">
+              <MusicVisualizer
+                playing={playing}
+                isExternal={Boolean(currentTrack.isExternal)}
+                trackKey={currentTrack.id || currentTrack.title}
+                getFrequencyData={getFrequencyData}
+                variant="compact"
+                barCount={8}
+              />
+            </div>
+          )}
         </div>
 
         {/* Utility controls */}
         <div className="flex items-center gap-0.5 shrink-0">
-          <button
-            onClick={onToggleShuffle}
-            title="Перемешать"
-            aria-label="Перемешать"
-            className={`hidden sm:grid place-items-center w-8 h-8 rounded-lg transition-colors ${
-              shuffle ? 'text-[var(--blue)]' : 'text-[var(--muted)] hover:text-[var(--text)]'
-            }`}
-          >
-            <Shuffle className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={onCycleRepeat}
-            title={`Повтор: ${repeat === 'one' ? 'один трек' : repeat === 'all' ? 'все' : 'выкл'}`}
-            aria-label="Повтор"
-            className={`hidden sm:grid place-items-center w-8 h-8 rounded-lg transition-colors ${
-              repeat !== 'none' ? 'text-[var(--blue)]' : 'text-[var(--muted)] hover:text-[var(--text)]'
-            }`}
-          >
-            {repeat === 'one' ? <Repeat1 className="w-3.5 h-3.5" /> : <Repeat className="w-3.5 h-3.5" />}
-          </button>
+          {needsMediaPermission && onGrantMediaAccess && !currentTrack?.isExternal && (
+            <button
+              onClick={onGrantMediaAccess}
+              title="Разрешить перехват музыки и радио"
+              aria-label="Разрешить перехват музыки и радио"
+              className="grid place-items-center w-8 h-8 rounded-lg text-[var(--blue)] hover:bg-[var(--panel2)] transition-colors"
+            >
+              <Radio className="w-4 h-4" />
+            </button>
+          )}
+          {!currentTrack?.isExternal && (
+            <>
+              <button
+                onClick={onToggleShuffle}
+                title="Перемешать"
+                aria-label="Перемешать"
+                className={`hidden sm:grid place-items-center w-8 h-8 rounded-lg transition-colors ${
+                  shuffle ? 'text-[var(--blue)]' : 'text-[var(--muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                <Shuffle className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={onCycleRepeat}
+                title={`Повтор: ${repeat === 'one' ? 'один трек' : repeat === 'all' ? 'все' : 'выкл'}`}
+                aria-label="Повтор"
+                className={`hidden sm:grid place-items-center w-8 h-8 rounded-lg transition-colors ${
+                  repeat !== 'none' ? 'text-[var(--blue)]' : 'text-[var(--muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                {repeat === 'one' ? <Repeat1 className="w-3.5 h-3.5" /> : <Repeat className="w-3.5 h-3.5" />}
+              </button>
+            </>
+          )}
           <button
             onClick={() => setPlaylistOpen((v) => !v)}
             title="Плейлист"

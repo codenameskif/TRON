@@ -3,20 +3,27 @@ import {
   Activity,
   CarBattery,
   Check,
+  Disc3,
   Droplets,
+  ExternalLink,
   FileText,
   Flame,
+  FolderOpen,
   Fuel,
   Gauge,
   LayoutGrid,
   Leaf,
+  Maximize2,
+  Minimize2,
   Navigation,
   Pause,
   Play,
+  Radio,
   RotateCcw,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
+  Sparkles,
   Thermometer,
   Wind,
 } from 'lucide-react';
@@ -24,9 +31,10 @@ import { TPMS_WHEEL_KEYS, obdManager } from '../services/obdService';
 import { useSmoothAngle, useSmoothNumber } from '../hooks/useSmoothValue';
 import type { AudioTrack, ObdChartPidKey, ObdStateSnapshot, Prefs, TripState, WeatherData, WidgetKind } from '../types/launcher';
 import { resetEcoStats, updateAndGetEcoStats } from '../utils/ecoAnalyzer';
-import { convTemp, fmtDeg, fmtDuration, fmtHour, fmtTime, fmtTrackTime, tempUnitLabel } from '../utils/format';
+import { convTemp, fmtDeg, fmtDuration, fmtHour, fmtTime, fmtTrackTime, fmtWind, tempUnitLabel } from '../utils/format';
 import { OBD_CHART_PID_KEYS, WIDGET_CATALOG, normalizeObdChartPid } from '../utils/storage';
 import { getWeatherView, weatherCodeToInfo } from '../utils/weather';
+import { MusicVisualizer, type VisualizerVariant } from './MusicVisualizer';
 import { formatTpmsPressure, tpmsUnitText } from './TpmsModal';
 import { WxIcon } from './WxIcon';
 
@@ -45,12 +53,18 @@ interface WidgetPanelProps {
     currentTime: number;
     duration: number;
     progressPct: number;
+    needsMediaPermission?: boolean;
+    onOpenSourceApp?: () => void;
+    onGrantMediaAccess?: () => void;
     onTogglePlay: () => void;
     onPrev: () => void;
     onNext: () => void;
     onSeekRatio: (ratio: number) => void;
     onPickFiles: () => void;
+    getFrequencyData?: (out: Uint8Array<ArrayBuffer>) => boolean;
   };
+  expanded?: boolean;
+  onToggleExpand?: () => void;
   onSelectWidget: (kind: WidgetKind, skin?: string) => void;
   onSelectChartPid?: (pid: ObdChartPidKey) => void;
   onResetTrip: () => void;
@@ -486,21 +500,153 @@ function renderPreviewSvg(key: string): React.ReactNode {
     case 'music.cover':
       return (
         <svg viewBox="0 0 120 80" className="w-full h-full" aria-hidden="true">
-          <rect x="42" y="6" width="36" height="36" rx="8" fill="var(--track)" />
-          <circle cx="57" cy="32" r="4" fill="var(--muted)" />
-          <path d="M61 32V16l9 3" fill="none" stroke="var(--muted)" strokeWidth="3" />
-          <circle cx="36" cy="62" r="4" fill="var(--muted)" />
-          <circle cx="60" cy="62" r="7" fill="var(--blue)" />
-          <circle cx="84" cy="62" r="4" fill="var(--muted)" />
+          <rect x="14" y="12" width="32" height="32" rx="7" fill="var(--track)" />
+          <circle cx="30" cy="28" r="8" fill="var(--blue)" fillOpacity="0.28" />
+          <circle cx="30" cy="28" r="3" fill="var(--blue)" />
+          <rect x="52" y="14" width="52" height="5" rx="2.5" fill="var(--text)" fillOpacity="0.75" />
+          <rect x="52" y="24" width="34" height="3.5" rx="1.75" fill="var(--muted)" />
+          <g fill="var(--blue)" fillOpacity="0.85">
+            <rect x="52" y="36" width="4" height="8" rx="1.5" />
+            <rect x="58" y="33" width="4" height="11" rx="1.5" />
+            <rect x="64" y="38" width="4" height="6" rx="1.5" />
+            <rect x="70" y="31" width="4" height="13" rx="1.5" />
+            <rect x="76" y="35" width="4" height="9" rx="1.5" />
+            <rect x="82" y="37" width="4" height="7" rx="1.5" />
+          </g>
+          <circle cx="42" cy="63" r="3.5" fill="var(--muted)" />
+          <circle cx="60" cy="63" r="6.5" fill="var(--blue)" />
+          <circle cx="78" cy="63" r="3.5" fill="var(--muted)" />
+        </svg>
+      );
+    case 'music.orbital':
+      return (
+        <svg viewBox="0 0 120 80" className="w-full h-full" aria-hidden="true">
+          <defs>
+            <linearGradient id="prev-orb-bg" x1="0" y1="0" x2="0.6" y2="1">
+              <stop offset="0%" stopColor="#8b522e" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="#1e1714" stopOpacity="0.9" />
+            </linearGradient>
+          </defs>
+          <rect x="6" y="4" width="108" height="72" rx="10" fill="url(#prev-orb-bg)" />
+          <path
+            d="M 44 50 A 21 21 0 1 1 76 50"
+            fill="none"
+            stroke="rgba(255,255,255,0.22)"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+          />
+          <path
+            d="M 44 50 A 21 21 0 1 1 73 19"
+            fill="none"
+            stroke="#fbbf24"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+          />
+          <circle cx="73" cy="19" r="2.4" fill="#fef3c7" />
+          <circle cx="60" cy="34" r="14" fill="rgba(255,255,255,0.18)" />
+          <circle cx="44" cy="65" r="2.5" fill="rgba(255,255,255,0.65)" />
+          <circle cx="60" cy="65" r="5.5" fill="#ffffff" />
+          <circle cx="76" cy="65" r="2.5" fill="rgba(255,255,255,0.65)" />
+        </svg>
+      );
+    case 'music.viz':
+      return (
+        <svg viewBox="0 0 120 80" className="w-full h-full" aria-hidden="true">
+          <defs>
+            <linearGradient id="prev-aurora-spec" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#ff4d6d" />
+              <stop offset="30%" stopColor="#fb923c" />
+              <stop offset="60%" stopColor="#22d3ee" />
+              <stop offset="100%" stopColor="#e879f9" />
+            </linearGradient>
+          </defs>
+          <rect x="16" y="10" width="16" height="16" rx="4" fill="var(--track)" />
+          <rect x="36" y="12" width="44" height="4.5" rx="2.25" fill="var(--text)" fillOpacity="0.78" />
+          <rect x="36" y="20" width="28" height="3" rx="1.5" fill="var(--muted)" />
+          <line x1="12" y1="45" x2="108" y2="45" stroke="url(#prev-aurora-spec)" strokeOpacity="0.45" strokeWidth="1" />
+          <path
+            d="M12 45 Q24 31 36 39 T60 24 T84 34 T108 45 Z"
+            fill="url(#prev-aurora-spec)"
+            fillOpacity="0.38"
+          />
+          <path
+            d="M12 45 Q24 31 36 39 T60 24 T84 34 T108 45"
+            fill="none"
+            stroke="url(#prev-aurora-spec)"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M12 45 Q24 52 36 48 T60 56 T84 51 T108 45 Z"
+            fill="url(#prev-aurora-spec)"
+            fillOpacity="0.18"
+          />
+          <line x1="60" y1="12" x2="60" y2="24" stroke="#22d3ee" strokeOpacity="0.7" strokeWidth="1" />
+          <circle cx="42" cy="66" r="3.5" fill="var(--muted)" />
+          <circle cx="60" cy="66" r="6.5" fill="var(--blue)" />
+          <circle cx="78" cy="66" r="3.5" fill="var(--muted)" />
+        </svg>
+      );
+    case 'music.pulse':
+      return (
+        <svg viewBox="0 0 120 80" className="w-full h-full" aria-hidden="true">
+          <rect x="14" y="8" width="92" height="34" rx="7" fill="#f1f5f9" />
+          <g fill="#1e293b">
+            <rect x="24" y="21" width="2" height="8" rx="1" />
+            <rect x="30" y="18" width="2" height="14" rx="1" />
+            <rect x="36" y="15" width="2" height="20" rx="1" />
+            <rect x="42" y="19" width="2" height="12" rx="1" />
+            <rect x="48" y="14" width="2" height="22" rx="1" />
+            <rect x="54" y="17" width="2" height="16" rx="1" />
+            <rect x="60" y="13" width="2" height="24" rx="1" />
+            <rect x="66" y="18" width="2" height="14" rx="1" />
+            <rect x="72" y="15" width="2" height="20" rx="1" />
+            <rect x="78" y="19" width="2" height="12" rx="1" />
+            <rect x="84" y="16" width="2" height="18" rx="1" />
+            <rect x="90" y="21" width="2" height="8" rx="1" />
+          </g>
+          <rect x="16" y="47" width="40" height="4" rx="2" fill="var(--text)" fillOpacity="0.82" />
+          <line x1="16" y1="56" x2="104" y2="56" stroke="var(--text)" strokeOpacity="0.35" strokeWidth="1.2" />
+          <circle cx="44" cy="56" r="2.2" fill="#ffffff" />
+          <circle cx="44" cy="68" r="3" fill="var(--muted)" />
+          <circle cx="60" cy="68" r="5.5" fill="#ffffff" />
+          <circle cx="76" cy="68" r="3" fill="var(--muted)" />
+        </svg>
+      );
+    case 'music.vinyl':
+      return (
+        <svg viewBox="0 0 120 80" className="w-full h-full" aria-hidden="true">
+          <circle cx="38" cy="40" r="24" fill="#181b24" stroke="var(--bd)" strokeWidth="2" />
+          <circle cx="38" cy="40" r="18" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
+          <circle cx="38" cy="40" r="13" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="1" />
+          <circle cx="38" cy="40" r="8" fill="var(--blue)" />
+          <circle cx="38" cy="40" r="2" fill="#181b24" />
+          <path d="M58 18 L54 36" stroke="var(--muted)" strokeWidth="2.5" strokeLinecap="round" />
+          <rect x="70" y="20" width="38" height="5" rx="2.5" fill="var(--text)" fillOpacity="0.75" />
+          <rect x="70" y="30" width="26" height="3.5" rx="1.75" fill="var(--muted)" />
+          <circle cx="76" cy="54" r="3.5" fill="var(--muted)" />
+          <circle cx="89" cy="54" r="6" fill="var(--blue)" />
+          <circle cx="102" cy="54" r="3.5" fill="var(--muted)" />
         </svg>
       );
     case 'music.mini':
       return (
         <svg viewBox="0 0 120 80" className="w-full h-full" aria-hidden="true">
-          <rect x="14" y="24" width="92" height="32" rx="8" fill="var(--track)" />
-          <circle cx="90" cy="40" r="8" fill="var(--blue)" />
-          <rect x="22" y="32" width="40" height="4" rx="2" fill="var(--muted)" />
-          <rect x="22" y="42" width="26" height="3" rx="1.5" fill="var(--dim)" />
+          <defs>
+            <linearGradient id="prev-grad-card" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#db2777" />
+              <stop offset="100%" stopColor="#ea580c" />
+            </linearGradient>
+          </defs>
+          <rect x="8" y="6" width="104" height="68" rx="10" fill="url(#prev-grad-card)" />
+          <rect x="30" y="18" width="60" height="6" rx="3" fill="#ffffff" />
+          <rect x="40" y="28" width="40" height="3.5" rx="1.75" fill="rgba(255,255,255,0.75)" />
+          <line x1="20" y1="44" x2="100" y2="44" stroke="rgba(255,255,255,0.35)" strokeWidth="2" strokeLinecap="round" />
+          <line x1="20" y1="44" x2="54" y2="44" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="54" cy="44" r="3" fill="#ffffff" />
+          <circle cx="44" cy="60" r="3" fill="rgba(255,255,255,0.8)" />
+          <circle cx="60" cy="60" r="6" fill="#ffffff" />
+          <circle cx="76" cy="60" r="3" fill="rgba(255,255,255,0.8)" />
         </svg>
       );
     case 'compass.dial':
@@ -637,6 +783,8 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
   headingDeg,
   headingSource,
   music,
+  expanded = false,
+  onToggleExpand,
   onSelectWidget,
   onSelectChartPid,
   onResetTrip,
@@ -649,6 +797,72 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
   const [pickerMode, setPickerMode] = useState<'widget' | 'skin' | null>(null);
   const [pendingSelection, setPendingSelection] = useState<string>('');
   const [ecoResetTick, setEcoResetTick] = useState(0);
+  const [vizStyle, setVizStyle] = useState<'aurora' | 'silk' | 'pulse' | 'wave'>(() => {
+    try {
+      const saved = localStorage.getItem('autodash.vizStyle');
+      if (saved === 'silk' || saved === 'pulse' || saved === 'wave' || saved === 'aurora') {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'aurora';
+  });
+  const [gradThemeIdx, setGradThemeIdx] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('autodash.gradThemeIdx'));
+      if (Number.isFinite(saved) && saved >= 0 && saved < 4) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 0;
+  });
+  const [studioLightStage, setStudioLightStage] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('autodash.studioLightStage');
+      if (saved === '0') return false;
+    } catch {
+      // ignore storage errors
+    }
+    return true;
+  });
+
+  const cycleVizStyle = () => {
+    setVizStyle((prev) => {
+      const next =
+        prev === 'aurora' ? 'silk' : prev === 'silk' ? 'pulse' : prev === 'pulse' ? 'wave' : 'aurora';
+      try {
+        localStorage.setItem('autodash.vizStyle', next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const cycleGradTheme = () => {
+    setGradThemeIdx((prev) => {
+      const next = (prev + 1) % 4;
+      try {
+        localStorage.setItem('autodash.gradThemeIdx', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const toggleStudioStage = () => {
+    setStudioLightStage((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('autodash.studioLightStage', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const ecoStats = useMemo(() => {
     void ecoResetTick;
@@ -755,7 +969,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
     if (skin === 'arc') {
       return (
         <div className="flex-1 min-h-0 flex flex-col gap-1.5">
-          {renderHeader('Скорость', <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-md ${tag.cls}`}>{tag.text}</span>)}
+          {renderHeader('Скорость', <span key={tag.text} className={`anim-data-fade text-xs font-semibold px-2.5 py-0.5 rounded-md ${tag.cls}`}>{tag.text}</span>)}
           <svg viewBox="0 0 200 135" className="flex-1 min-h-0 w-full" role="img" aria-label="Скорость">
             <defs>
               <linearGradient id="speed-arc-gg" gradientUnits="userSpaceOnUse" x1="25" y1="0" x2="175" y2="0">
@@ -788,7 +1002,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
     if (skin === 'digit') {
       return (
         <div className="flex-1 min-h-0 flex flex-col gap-1.5">
-          {renderHeader('Скорость', <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-md ${tag.cls}`}>{tag.text}</span>)}
+          {renderHeader('Скорость', <span key={tag.text} className={`anim-data-fade text-xs font-semibold px-2.5 py-0.5 rounded-md ${tag.cls}`}>{tag.text}</span>)}
           <div className="flex-1 flex flex-col items-center justify-center gap-1">
             <b className="text-7xl md:text-[5.5rem] font-semibold leading-none tabular-nums">{spd}</b>
             <small className="text-lg text-[var(--muted)]">км/ч</small>
@@ -809,7 +1023,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
 
     return (
       <div className="flex-1 min-h-0 flex flex-col gap-1">
-        {renderHeader('Скорость', <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-md ${tag.cls}`}>{tag.text}</span>)}
+        {renderHeader('Скорость', <span key={tag.text} className={`anim-data-fade text-xs font-semibold px-2.5 py-0.5 rounded-md ${tag.cls}`}>{tag.text}</span>)}
         <svg viewBox="0 0 200 175" className="flex-1 min-h-0 w-full overflow-visible" role="img" aria-label="Спидометр">
           <defs>
             <linearGradient id="speed-classic-gg" gradientUnits="userSpaceOnUse" x1="15" y1="0" x2="185" y2="0">
@@ -976,7 +1190,9 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
         <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-2 min-h-0">
           <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
             <small className="text-xs text-[var(--muted)]">Пробег поездки</small>
-            <b className="text-2xl font-medium tabular-nums">{trip.distanceKm.toFixed(1)} км</b>
+            <b key={trip.distanceKm.toFixed(1)} className="anim-data-fade text-2xl font-medium tabular-nums">
+              {trip.distanceKm.toFixed(1)} км
+            </b>
           </div>
           <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
             <small className="text-xs text-[var(--muted)]">Время · простой</small>
@@ -1051,7 +1267,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                 <div className="relative w-16 h-6 shrink-0">
                   <AreaSpark data={r.hist} className="w-full h-full" />
                 </div>
-                <b className={`relative text-base md:text-lg font-medium tabular-nums shrink-0 ${r.warn ? 'text-[var(--warm)]' : ''}`}>
+                <b key={r.val} className={`anim-data-fade relative text-base md:text-lg font-medium tabular-nums shrink-0 ${r.warn ? 'text-[var(--warm)]' : ''}`}>
                   {r.val} <small className="text-xs font-normal text-[var(--muted)]">{r.unit}</small>
                 </b>
               </button>
@@ -1163,7 +1379,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             >
               <AreaSpark data={tile.hist} />
               <small className={`relative text-[var(--muted)] ${lblCls}`}>{tile.label}</small>
-              <b className={`relative mt-auto font-medium tabular-nums leading-tight ${valCls} ${tile.warn ? 'text-[var(--warm)]' : ''}`}>
+              <b key={tile.val} className={`anim-data-fade relative mt-auto font-medium tabular-nums leading-tight ${valCls} ${tile.warn ? 'text-[var(--warm)]' : ''}`}>
                 <span>{tile.val}</span>{' '}
                 <small className="text-xs font-normal text-[var(--muted)]">{tile.unit}</small>
               </b>
@@ -1180,7 +1396,8 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
     const ecoActions = (
       <div className="flex items-center gap-1.5">
         <span
-          className="text-xs font-semibold px-2.5 py-0.5 rounded-md"
+          key={ecoStats.statusLabel}
+          className="anim-data-fade text-xs font-semibold px-2.5 py-0.5 rounded-md"
           style={{
             color: ecoStats.statusColor,
             backgroundColor:
@@ -1490,7 +1707,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
     }
 
     const v = wxView;
-    const info = weatherCodeToInfo(v.cur.c, v.cur.day);
+    const info = weatherCodeToInfo(v.cur.c, v.cur.day, v.cur.w);
     const tempPrefix = roundedWeatherTemp < 0 ? '−' : '';
     const tempDigits = String(Math.abs(roundedWeatherTemp));
 
@@ -1509,7 +1726,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
           <span className="h-11 sm:h-12 w-px bg-[var(--bd)] shrink-0" aria-hidden="true" />
 
           <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
-            <WxIcon key={info[0]} kind={info[0]} className="anim-value-swap w-11 h-11 sm:w-14 sm:h-14 shrink-0" />
+            <WxIcon key={info[0]} kind={info[0]} strokeWidth={1.75} className="anim-value-swap w-11 h-11 sm:w-14 sm:h-14 shrink-0" />
             <b className="text-4xl sm:text-5xl md:text-[3.35rem] font-medium tabular-nums leading-none whitespace-nowrap">
               {tempPrefix}
               {tempDigits}
@@ -1517,8 +1734,16 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             </b>
           </div>
         </div>
-        <div key={info[1]} className="anim-value-swap text-center text-sm text-[var(--muted)]">
-          {info[1]}
+        <div key={info[1]} className="anim-value-swap flex items-center justify-center gap-3 text-xs sm:text-sm text-[var(--muted)]">
+          <span className="truncate">{info[1]}</span>
+          <span className="inline-flex items-center gap-1 tabular-nums shrink-0">
+            <Wind className="w-3.5 h-3.5 text-[#7dd3fc]" />
+            {fmtWind(v.cur.w)}
+          </span>
+          <span className="inline-flex items-center gap-1 tabular-nums shrink-0">
+            <Droplets className="w-3.5 h-3.5 text-[#60a5fa]" />
+            {v.cur.h}%
+          </span>
         </div>
 
         <div className="grid grid-cols-4 gap-1.5 mt-1 shrink-0">
@@ -1563,90 +1788,1045 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
 
   const renderMusic = () => {
     const tr = music.currentTrack;
+    const isExternal = Boolean(tr?.isExternal);
+    const trackSeed = tr?.id || tr?.title || 'idle';
+    const subTitleText = tr
+      ? [tr.artist, tr.album].filter(Boolean).join(' · ') || (isExternal ? 'Музыка / Радио' : 'Локальный файл')
+      : music.needsMediaPermission
+      ? 'Нажмите «Перехват» для музыки и радио или выберите треки'
+      : 'Нажмите на обложку, чтобы выбрать аудиофайлы';
+
+    const handleArtworkClick = () => {
+      if (isExternal && music.onOpenSourceApp) {
+        music.onOpenSourceApp();
+      } else {
+        music.onPickFiles();
+      }
+    };
+
     const progressBar = (
-      <div
-        onClick={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          music.onSeekRatio((e.clientX - rect.left) / rect.width);
-        }}
-        className="py-1.5 cursor-pointer"
-      >
-        <div className="h-1.5 rounded-full bg-[var(--pgt)] overflow-hidden">
-          <div className="h-full bg-[var(--blue)] transition-all duration-150" style={{ width: `${music.progressPct.toFixed(1)}%` }} />
+      <div className="w-full shrink-0">
+        <div
+          onClick={(e) => {
+            if (!music.duration) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            music.onSeekRatio((e.clientX - rect.left) / rect.width);
+          }}
+          role="slider"
+          aria-label="Перемотка трека"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(music.progressPct)}
+          className="py-2 cursor-pointer group"
+        >
+          <div className="relative h-1.5 group-hover:h-2 rounded-full bg-[var(--pgt)] transition-all">
+            <div
+              className="h-full rounded-full bg-[var(--blue)] transition-[width] duration-150"
+              style={{ width: `${music.progressPct.toFixed(1)}%` }}
+            />
+            {music.duration > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow-md ring-2 ring-[var(--blue)]/60 transition-[left,transform] duration-150 group-hover:scale-125 pointer-events-none"
+                style={{ left: `${Math.min(100, Math.max(0, music.progressPct)).toFixed(1)}%` }}
+              />
+            )}
+          </div>
+        </div>
+        <div className="flex justify-between text-[0.7rem] text-[var(--tt)] tabular-nums leading-none">
+          <span>{fmtTrackTime(music.currentTime)}</span>
+          <span>{fmtTrackTime(music.duration)}</span>
         </div>
       </div>
     );
 
     const controls = (
-      <div className="flex items-center justify-center gap-7">
-        <button onClick={music.onPrev} aria-label="Назад" className="grid place-items-center text-[var(--pt)] hover:opacity-80">
-          <SkipBack className="w-6 h-6 fill-current" />
-        </button>
-        <button
-          onClick={music.onTogglePlay}
-          aria-label={music.playing ? 'Пауза' : 'Играть'}
-          className="w-14 h-14 grid place-items-center rounded-full bg-[var(--blue)] text-[var(--onb)] shadow-lg hover:brightness-110 transition"
-        >
-          {music.playing ? <Pause className="w-6 h-6 fill-current" /> : <Play className="w-6 h-6 fill-current ml-0.5" />}
-        </button>
-        <button onClick={music.onNext} aria-label="Вперёд" className="grid place-items-center text-[var(--pt)] hover:opacity-80">
-          <SkipForward className="w-6 h-6 fill-current" />
-        </button>
+      <div className="w-full grid grid-cols-[1fr_auto_1fr] items-center shrink-0">
+        <div aria-hidden="true" />
+        <div className={`flex items-center justify-center ${expanded ? 'gap-6 sm:gap-8' : 'gap-4 sm:gap-5'}`}>
+          <button
+            type="button"
+            onClick={music.onPrev}
+            aria-label="Назад"
+            className="w-11 h-11 rounded-full grid place-items-center text-[var(--pt)] hover:bg-[var(--panel2)]/80 active:scale-95 transition"
+          >
+            <SkipBack className={expanded ? 'w-6 h-6 fill-current' : 'w-5 h-5 fill-current'} />
+          </button>
+          <button
+            type="button"
+            onClick={music.onTogglePlay}
+            aria-label={music.playing ? 'Пауза' : 'Играть'}
+            className="w-13 h-13 sm:w-14 sm:h-14 grid place-items-center rounded-full bg-[var(--blue)] text-[var(--onb)] shadow-lg hover:brightness-110 active:scale-95 transition"
+          >
+            {music.playing ? (
+              <Pause className="w-6 h-6 fill-current" />
+            ) : (
+              <Play className="w-6 h-6 fill-current ml-0.5" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={music.onNext}
+            aria-label="Вперёд"
+            className="w-11 h-11 rounded-full grid place-items-center text-[var(--pt)] hover:bg-[var(--panel2)]/80 active:scale-95 transition"
+          >
+            <SkipForward className="w-6 h-6 fill-current" />
+          </button>
+        </div>
+        <div className="justify-self-end">
+          <button
+            type="button"
+            onClick={handleArtworkClick}
+            title={isExternal ? `Открыть ${tr?.sourceApp || 'приложение'}` : 'Выбрать треки с устройства'}
+            aria-label={isExternal ? 'Открыть приложение плеера' : 'Выбрать музыку'}
+            className="w-11 h-11 rounded-xl grid place-items-center text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/70 active:scale-95 transition"
+          >
+            {isExternal ? <ExternalLink className="w-4 h-4" /> : <FolderOpen className="w-4 h-4" />}
+          </button>
+        </div>
       </div>
     );
 
-    if (skin === 'mini') {
+    const musicHeader = (
+      <div className="flex items-center justify-between gap-2 shrink-0 min-h-[2.25rem]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[var(--muted)] text-base font-normal tracking-tight shrink-0">Музыка</span>
+          {isExternal ? (
+            <>
+              <span className="text-[var(--dim)] text-xs shrink-0" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => music.onOpenSourceApp?.()}
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--blue)] hover:underline truncate min-w-0"
+                title={`Открыть ${tr?.sourceApp || 'плеер'}`}
+              >
+                <Radio className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{tr?.sourceApp || 'Внешний плеер'}</span>
+              </button>
+            </>
+          ) : music.needsMediaPermission && music.onGrantMediaAccess ? (
+            <button
+              type="button"
+              onClick={music.onGrantMediaAccess}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--blue)]/15 text-[var(--blue)] text-xs font-medium hover:bg-[var(--blue)]/25 transition shrink-0"
+            >
+              <Radio className="w-3.5 h-3.5 shrink-0" />
+              Перехват
+            </button>
+          ) : null}
+        </div>
+
+        {onToggleExpand && (
+          <button
+            type="button"
+            onClick={onToggleExpand}
+            aria-label={expanded ? 'Свернуть плеер' : 'Развернуть плеер на всю ширину'}
+            title={expanded ? 'Свернуть плеер' : 'На всю ширину экрана'}
+            className={`flex items-center gap-2 px-3.5 h-9 rounded-xl border border-[var(--bd)]/50 text-xs md:text-sm font-medium shadow-sm transition-colors shrink-0 ${
+              expanded
+                ? 'bg-[var(--blue)] text-[var(--onb)]'
+                : 'bg-[var(--panel2)] text-[var(--text)] hover:opacity-90'
+            }`}
+          >
+            {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            <span>{expanded ? 'Свернуть' : 'На всю ширину'}</span>
+          </button>
+        )}
+      </div>
+    );
+
+    const renderCoverArt = (sizeCls: string, radiusCls = 'rounded-2xl') => (
+      <button
+        type="button"
+        onClick={handleArtworkClick}
+        className={`${sizeCls} ${radiusCls} shrink-0 overflow-hidden relative shadow-lg hover:scale-[1.02] active:scale-[0.98] transition-transform`}
+        style={{
+          background: tr?.art
+            ? undefined
+            : 'radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--blue) 45%, #1f2433), #161923 72%)',
+        }}
+        aria-label={isExternal ? 'Открыть приложение плеера' : 'Выбрать музыку'}
+      >
+        {tr?.art ? (
+          <img
+            src={tr.art}
+            alt={tr.title}
+            className="w-full h-full object-cover"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <span className="w-full h-full grid place-items-center text-white/65">
+            <Disc3 className={`${expanded ? 'w-16 h-16' : 'w-9 h-9'} ${music.playing ? 'anim-vinyl-spin' : ''}`} />
+          </span>
+        )}
+      </button>
+    );
+
+    // Skin 2: Orbital Ring — Warm atmospheric gradient, centered cover inside 270deg golden ring, crisp white Play button
+    if (skin === 'orbital') {
+      const pct = Math.max(0, Math.min(1, music.progressPct / 100));
+      const r = 88;
+      const startDeg = 135;
+      const sweepDeg = 270;
+      const arcLen = 2 * Math.PI * r * (sweepDeg / 360);
+      const degToPt = (deg: number) => {
+        const rad = (deg * Math.PI) / 180;
+        return { x: 100 + r * Math.cos(rad), y: 100 + r * Math.sin(rad) };
+      };
+      const startPt = degToPt(startDeg);
+      const endPt = degToPt(startDeg + sweepDeg);
+      const dotPt = degToPt(startDeg + sweepDeg * pct);
+      const ringPath = `M ${startPt.x.toFixed(2)} ${startPt.y.toFixed(2)} A ${r} ${r} 0 1 1 ${endPt.x.toFixed(2)} ${endPt.y.toFixed(2)}`;
+
+      const handleRingSeek = (e: React.MouseEvent<SVGSVGElement>) => {
+        if (!music.duration) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let deg = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
+        if (deg < 0) deg += 360;
+        const rel = (deg - startDeg + 360) % 360;
+        if (rel <= sweepDeg) {
+          music.onSeekRatio(rel / sweepDeg);
+        } else {
+          music.onSeekRatio(rel > 315 ? 0 : 1);
+        }
+      };
+
+      const orbitalPalettes = [
+        'linear-gradient(160deg, #8c522e 0%, #462b1c 48%, #1d1512 100%)', // Terracotta copper
+        'linear-gradient(160deg, #436456 0%, #273b35 50%, #151e1c 100%)', // Forest sage
+        'linear-gradient(160deg, #355464 0%, #21343e 50%, #141c21 100%)', // Deep ocean slate
+      ];
+      let seedHash = 0;
+      for (let i = 0; i < trackSeed.length; i++) seedHash = (seedHash * 31 + trackSeed.charCodeAt(i)) | 0;
+      const orbBg = orbitalPalettes[Math.abs(seedHash) % orbitalPalettes.length];
+
+      const ringBoxSize = expanded ? 'w-38 h-38 sm:w-44 sm:h-44' : 'w-30 h-30 sm:w-34 sm:h-34';
+      const innerArtSize = expanded ? 'w-28 h-28 sm:w-32 sm:h-32' : 'w-21 h-21 sm:w-24 sm:h-24';
+
+      const orbitalDial = (
+        <div className={`relative ${ringBoxSize} shrink-0 grid place-items-center`}>
+          <svg
+            viewBox="0 0 200 200"
+            onClick={handleRingSeek}
+            className="absolute inset-0 w-full h-full cursor-pointer"
+            role="slider"
+            aria-label="Перемотка трека по дуге"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(music.progressPct)}
+          >
+            <defs>
+              <linearGradient id="orbital-arc-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#f59e0b" />
+                <stop offset="60%" stopColor="#fcd34d" />
+                <stop offset="100%" stopColor="#fef3c7" />
+              </linearGradient>
+            </defs>
+            <path
+              d={ringPath}
+              fill="none"
+              stroke="rgba(255,255,255,0.22)"
+              strokeWidth="4"
+              strokeLinecap="round"
+            />
+            <path
+              d={ringPath}
+              fill="none"
+              stroke="url(#orbital-arc-grad)"
+              strokeWidth="4.6"
+              strokeLinecap="round"
+              strokeDasharray={arcLen}
+              strokeDashoffset={arcLen * (1 - pct)}
+              style={{ transition: 'stroke-dashoffset 160ms linear' }}
+            />
+            {music.duration > 0 && (
+              <circle
+                cx={dotPt.x}
+                cy={dotPt.y}
+                r="5.5"
+                fill="#fef3c7"
+                stroke="#f59e0b"
+                strokeWidth="2"
+              />
+            )}
+          </svg>
+          {renderCoverArt(innerArtSize, 'rounded-full')}
+        </div>
+      );
+
       return (
-        <div className="flex-1 min-h-0 flex flex-col">
-          {renderHeader('Музыка')}
-          <div className="flex-1 flex flex-col justify-center gap-3 min-w-0">
-            <div className="min-w-0 text-center">
-              <b className="block text-lg font-semibold truncate">{tr ? tr.title : 'Нет трека'}</b>
-              <span className="block text-xs text-[var(--muted)] truncate mt-0.5">
-                {tr ? tr.artist || tr.album || 'Локальный файл' : 'Нажмите ▶ или выберите треки'}
-              </span>
+        <div className="flex-1 min-h-0 flex flex-col gap-1.5 relative text-white">
+          <div
+            aria-hidden="true"
+            className="absolute -inset-6 pointer-events-none transition-[background] duration-700"
+            style={{ background: orbBg }}
+          />
+          {tr?.art && (
+            <div
+              aria-hidden="true"
+              className="absolute -inset-6 opacity-[0.14] blur-2xl scale-110 pointer-events-none bg-center bg-cover"
+              style={{ backgroundImage: `url("${tr.art}")` }}
+            />
+          )}
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between gap-1.5">
+            <div className="flex items-center justify-between gap-2 shrink-0 min-h-[2.25rem]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-white/70 text-base font-normal tracking-tight shrink-0">Музыка</span>
+                {isExternal && (
+                  <>
+                    <span className="text-white/35 text-xs shrink-0" aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={() => music.onOpenSourceApp?.()}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#fcd34d] hover:underline truncate min-w-0"
+                    >
+                      <Radio className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{tr?.sourceApp || 'Плеер'}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+              {onToggleExpand && (
+                <button
+                  type="button"
+                  onClick={onToggleExpand}
+                  aria-label={expanded ? 'Свернуть плеер' : 'Развернуть плеер на всю ширину'}
+                  className="flex items-center gap-2 px-3.5 h-9 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs md:text-sm font-medium backdrop-blur-md transition shrink-0"
+                >
+                  {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                  <span>{expanded ? 'Свернуть' : 'На всю ширину'}</span>
+                </button>
+              )}
             </div>
-            <div>
-              {progressBar}
-              <div className="flex justify-between text-[0.6875rem] text-[var(--tt)] tabular-nums">
-                <span>{fmtTrackTime(music.currentTime)}</span>
-                <span>{fmtTrackTime(music.duration)}</span>
+
+            <div className="flex-1 min-h-0 flex flex-col items-center justify-evenly gap-1 max-w-2xl w-full mx-auto">
+              <div key={trackSeed} className="anim-data-fade text-center min-w-0 max-w-full px-3">
+                <b className={`block ${expanded ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'} font-semibold truncate leading-tight text-white`}>
+                  {tr ? tr.title : 'Нет трека'}
+                </b>
+                <span className="block text-xs sm:text-sm text-white/70 truncate mt-0.5">
+                  {subTitleText}
+                </span>
+                <div className="mt-1 inline-flex items-center gap-2 text-xs text-[#fcd34d]/90 tabular-nums">
+                  <span>{fmtTrackTime(music.currentTime)}</span>
+                  <span className="text-white/35">|</span>
+                  <span>{fmtTrackTime(music.duration)}</span>
+                </div>
+              </div>
+
+              {orbitalDial}
+            </div>
+
+            <div className="w-full max-w-xl mx-auto grid grid-cols-[1fr_auto_1fr] items-center shrink-0 pt-0.5">
+              <div aria-hidden="true" />
+              <div className={`flex items-center justify-center ${expanded ? 'gap-7 sm:gap-9' : 'gap-4 sm:gap-6'}`}>
+                <button
+                  type="button"
+                  onClick={music.onPrev}
+                  aria-label="Назад"
+                  className="w-11 h-11 rounded-full grid place-items-center text-white/90 hover:bg-white/15 active:scale-95 transition"
+                >
+                  <SkipBack className="w-5 h-5 fill-current" />
+                </button>
+                <button
+                  type="button"
+                  onClick={music.onTogglePlay}
+                  aria-label={music.playing ? 'Пауза' : 'Играть'}
+                  className="w-13 h-13 sm:w-14 sm:h-14 grid place-items-center rounded-full bg-white text-[#1d1715] shadow-xl hover:scale-[1.03] active:scale-95 transition"
+                >
+                  {music.playing ? (
+                    <Pause className="w-6 h-6 fill-current" />
+                  ) : (
+                    <Play className="w-6 h-6 fill-current ml-0.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={music.onNext}
+                  aria-label="Вперёд"
+                  className="w-11 h-11 rounded-full grid place-items-center text-white/90 hover:bg-white/15 active:scale-95 transition"
+                >
+                  <SkipForward className="w-5 h-5 fill-current" />
+                </button>
+              </div>
+              <div className="justify-self-end">
+                <button
+                  type="button"
+                  onClick={handleArtworkClick}
+                  title={isExternal ? `Открыть ${tr?.sourceApp || 'приложение'}` : 'Выбрать треки'}
+                  aria-label="Источник музыки"
+                  className="w-11 h-11 rounded-xl grid place-items-center text-[#fcd34d]/85 hover:bg-white/15 active:scale-95 transition"
+                >
+                  {isExternal ? <ExternalLink className="w-4 h-4" /> : <FolderOpen className="w-4 h-4" />}
+                </button>
               </div>
             </div>
-            {controls}
           </div>
         </div>
       );
     }
 
-    return (
-      <div className="flex-1 min-h-0 flex flex-col">
-        {renderHeader('Музыка')}
-        <div className="flex-1 flex flex-col justify-center gap-4 min-w-0">
-          <div className="flex items-center gap-4 min-w-0">
-            <button
-              onClick={music.onPickFiles}
-              className="w-20 h-20 shrink-0 rounded-xl overflow-hidden shadow-md hover:scale-[1.03] transition"
-              style={{
-                background: tr?.art
-                  ? `url("${tr.art}") center/cover`
-                  : 'radial-gradient(circle, #ffda42 0 10%, #f34c71 11% 25%, #168cff 26% 38%, #18a76c 39% 50%, #20283b 51%)',
-              }}
-              aria-label="Выбрать музыку"
+    // Skin 3: Luminous Aurora / Silk / Neon Pulse / Spectrum Visualizer
+    if (skin === 'viz') {
+      const vizLabel =
+        vizStyle === 'aurora'
+          ? 'Аврора'
+          : vizStyle === 'silk'
+          ? 'Шёлк'
+          : vizStyle === 'pulse'
+          ? 'Импульс'
+          : 'Спектр';
+      const vizVariant: VisualizerVariant = vizStyle;
+
+      return (
+        <div className="flex-1 min-h-0 flex flex-col gap-2 relative">
+          {tr?.art && (
+            <div
+              aria-hidden="true"
+              className="absolute -inset-4 opacity-[0.12] blur-2xl scale-110 pointer-events-none bg-center bg-cover"
+              style={{ backgroundImage: `url("${tr.art}")` }}
             />
-            <div className="min-w-0 flex-1">
-              <b className="block text-lg font-semibold truncate">{tr ? tr.title : 'Нет трека'}</b>
-              <span className="block text-xs text-[var(--muted)] truncate mt-0.5">
-                {tr ? tr.artist || tr.album || 'Локальный файл' : 'Нажмите на обложку, чтобы добавить'}
-              </span>
-              <div className="mt-2">{progressBar}</div>
-              <div className="flex justify-between text-[0.6875rem] text-[var(--tt)] tabular-nums">
-                <span>{fmtTrackTime(music.currentTime)}</span>
-                <span>{fmtTrackTime(music.duration)}</span>
+          )}
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-2">
+            {musicHeader}
+            <div
+              className={`flex-1 min-h-0 flex flex-col justify-between min-w-0 ${
+                expanded ? 'max-w-4xl w-full mx-auto gap-3 px-2 sm:px-4 pt-1 pb-0.5' : 'gap-2.5'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-3 min-w-0 shrink-0">
+                <div key={trackSeed} className="anim-data-fade flex items-center gap-3.5 min-w-0 flex-1">
+                  {renderCoverArt(expanded ? 'w-16 h-16 sm:w-18 sm:h-18' : 'w-12 h-12 sm:w-14 sm:h-14', 'rounded-2xl')}
+                  <div className="min-w-0 flex-1">
+                    <b className={`block ${expanded ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'} font-semibold truncate leading-tight`}>
+                      {tr ? tr.title : 'Нет трека'}
+                    </b>
+                    <span className="block text-xs sm:text-sm text-[var(--muted)] truncate mt-0.5">
+                      {subTitleText}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={cycleVizStyle}
+                  title="Переключить стиль визуализации"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/70 transition shrink-0"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[var(--blue)]" />
+                  <span>{vizLabel}</span>
+                </button>
+              </div>
+
+              <div
+                onClick={cycleVizStyle}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    cycleVizStyle();
+                  }
+                }}
+                aria-label={`Стиль визуализации: ${vizLabel}. Нажмите для смены`}
+                title="Нажмите, чтобы сменить эффект визуализации"
+                className={`relative flex-1 ${expanded ? 'min-h-[120px]' : 'min-h-[76px]'} flex flex-col overflow-hidden cursor-pointer`}
+              >
+                <MusicVisualizer
+                  playing={music.playing}
+                  isExternal={isExternal}
+                  trackKey={trackSeed}
+                  getFrequencyData={music.getFrequencyData}
+                  variant={vizVariant}
+                  barCount={vizVariant === 'pulse' ? (expanded ? 58 : 36) : expanded ? 44 : 28}
+                />
+              </div>
+
+              <div className="space-y-2 shrink-0">
+                {progressBar}
+                {controls}
               </div>
             </div>
           </div>
-          {controls}
+        </div>
+      );
+    }
+
+    // Skin 4: Studio Monochrome — High-contrast Waveform Card + Thin Hairline Seek + White Transport
+    if (skin === 'pulse') {
+      const stageCls = studioLightStage
+        ? 'bg-[#f1f4f9] text-[#141720] shadow-inner'
+        : 'bg-[#13161f] text-white border border-white/10';
+      const waveColor = studioLightStage ? '#1a1e29' : '#f1f5f9';
+
+      return (
+        <div className="flex-1 min-h-0 flex flex-col gap-2 relative">
+          <div
+            aria-hidden="true"
+            className="absolute -inset-6 pointer-events-none"
+            style={{ background: 'linear-gradient(180deg, #252a34 0%, #1c2029 100%)' }}
+          />
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between gap-2 text-white">
+            <div className="flex items-center justify-between gap-2 shrink-0 min-h-[2.25rem]">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={toggleStudioStage}
+                  title="Переключить светлую/тёмную сцену"
+                  className="px-3 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white/85 transition shrink-0"
+                >
+                  {studioLightStage ? 'Светлая сцена' : 'Тёмная сцена'}
+                </button>
+                {isExternal && (
+                  <button
+                    type="button"
+                    onClick={() => music.onOpenSourceApp?.()}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-white/90 hover:underline truncate min-w-0"
+                  >
+                    <Radio className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{tr?.sourceApp || 'Плеер'}</span>
+                  </button>
+                )}
+              </div>
+              {onToggleExpand && (
+                <button
+                  type="button"
+                  onClick={onToggleExpand}
+                  aria-label={expanded ? 'Свернуть плеер' : 'Развернуть плеер на всю ширину'}
+                  className="flex items-center gap-2 px-3.5 h-9 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs md:text-sm font-medium transition shrink-0"
+                >
+                  {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                  <span>{expanded ? 'Свернуть' : 'На всю ширину'}</span>
+                </button>
+              )}
+            </div>
+
+            <div className={`flex-1 min-h-0 flex flex-col justify-between gap-2.5 ${expanded ? 'max-w-4xl w-full mx-auto px-2 sm:px-4' : ''}`}>
+              {/* Stark high-contrast monochrome soundwave stage */}
+              <div
+                onClick={toggleStudioStage}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    toggleStudioStage();
+                  }
+                }}
+                title="Нажмите, чтобы сменить фон волны"
+                className={`relative flex-1 ${expanded ? 'min-h-[115px]' : 'min-h-[78px]'} rounded-2xl px-4 py-2 overflow-hidden flex items-center cursor-pointer transition-colors ${stageCls}`}
+              >
+                <MusicVisualizer
+                  playing={music.playing}
+                  isExternal={isExternal}
+                  trackKey={trackSeed}
+                  getFrequencyData={music.getFrequencyData}
+                  variant="mono"
+                  monoColor={waveColor}
+                  barCount={expanded ? 58 : 36}
+                />
+              </div>
+
+              {/* Left-aligned title + right utility icon */}
+              <div className="flex items-center justify-between gap-3 min-w-0 shrink-0">
+                <div key={trackSeed} className="anim-data-fade min-w-0 flex-1">
+                  <b className={`block ${expanded ? 'text-xl sm:text-2xl' : 'text-base sm:text-lg'} font-semibold truncate leading-tight text-white`}>
+                    {tr ? tr.title : 'Нет трека'}
+                  </b>
+                  <span className="block text-xs sm:text-sm text-white/60 truncate mt-0.5">
+                    {subTitleText}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleArtworkClick}
+                  title={isExternal ? `Открыть ${tr?.sourceApp || 'приложение'}` : 'Выбрать треки с устройства'}
+                  aria-label="Выбрать источник музыки"
+                  className="w-10 h-10 rounded-xl grid place-items-center text-white/75 hover:text-white hover:bg-white/10 transition shrink-0"
+                >
+                  {isExternal ? <ExternalLink className="w-4 h-4" /> : <FolderOpen className="w-4 h-4" />}
+                </button>
+              </div>
+
+              {/* 1px Crisp Hairline Seek Track */}
+              <div className="w-full shrink-0">
+                <div
+                  onClick={(e) => {
+                    if (!music.duration) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    music.onSeekRatio((e.clientX - rect.left) / rect.width);
+                  }}
+                  role="slider"
+                  aria-label="Перемотка трека"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(music.progressPct)}
+                  className="py-2 cursor-pointer group"
+                >
+                  <div className="relative h-[2px] rounded-full bg-white/25">
+                    <div
+                      className="h-full rounded-full bg-white transition-[width] duration-150"
+                      style={{ width: `${music.progressPct.toFixed(1)}%` }}
+                    />
+                    {music.duration > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-white shadow transition-[left,transform] duration-150 group-hover:scale-125 pointer-events-none"
+                        style={{ left: `${Math.min(100, Math.max(0, music.progressPct)).toFixed(1)}%` }}
+                      />
+                    )}
+                  </div>
+                </div>
+                <div className="flex justify-between text-[0.7rem] text-white/55 tabular-nums leading-none">
+                  <span>{fmtTrackTime(music.currentTime)}</span>
+                  <span>{fmtTrackTime(music.duration)}</span>
+                </div>
+              </div>
+
+              {/* Crisp White Centered Transport */}
+              <div className={`flex items-center justify-center ${expanded ? 'gap-8 sm:gap-10' : 'gap-6'} shrink-0`}>
+                <button
+                  type="button"
+                  onClick={music.onPrev}
+                  aria-label="Назад"
+                  className="w-11 h-11 rounded-full grid place-items-center text-white/90 hover:bg-white/10 active:scale-95 transition"
+                >
+                  <SkipBack className="w-5 h-5 fill-current" />
+                </button>
+                <button
+                  type="button"
+                  onClick={music.onTogglePlay}
+                  aria-label={music.playing ? 'Пауза' : 'Играть'}
+                  className="w-13 h-13 sm:w-14 sm:h-14 grid place-items-center rounded-full bg-white text-[#1a1f29] shadow-lg hover:scale-[1.03] active:scale-95 transition"
+                >
+                  {music.playing ? (
+                    <Pause className="w-6 h-6 fill-current" />
+                  ) : (
+                    <Play className="w-6 h-6 fill-current ml-0.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={music.onNext}
+                  aria-label="Вперёд"
+                  className="w-11 h-11 rounded-full grid place-items-center text-white/90 hover:bg-white/10 active:scale-95 transition"
+                >
+                  <SkipForward className="w-5 h-5 fill-current" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Skin 3: Spinning Vinyl Turntable
+    if (skin === 'vinyl') {
+      const discSize = expanded ? 'w-44 h-44 sm:w-56 sm:h-56' : 'w-28 h-28 sm:w-32 sm:h-32';
+      const labelSize = expanded ? 'w-18 h-18 sm:w-22 sm:h-22' : 'w-11 h-11 sm:w-12 sm:h-12';
+
+      const turntable = (
+        <div className="relative shrink-0 grid place-items-center p-1.5">
+          <button
+            type="button"
+            onClick={handleArtworkClick}
+            aria-label={isExternal ? 'Открыть приложение плеера' : 'Выбрать музыку'}
+            className={`${discSize} relative rounded-full shadow-xl grid place-items-center anim-vinyl-spin cursor-pointer hover:brightness-105 transition-[filter]`}
+            style={{
+              animationPlayState: music.playing ? 'running' : 'paused',
+              background:
+                'repeating-radial-gradient(circle, #141720 0px, #141720 2px, #1d212e 3px, #151822 5px)',
+              boxShadow: 'inset 0 0 0 2px rgba(255,255,255,0.08), 0 10px 28px rgba(0,0,0,0.4)',
+            }}
+          >
+            {/* Specular turntable sheen */}
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 rounded-full pointer-events-none"
+              style={{
+                background:
+                  'conic-gradient(from 40deg, transparent 0deg, rgba(255,255,255,0.12) 28deg, transparent 62deg, transparent 180deg, rgba(255,255,255,0.09) 212deg, transparent 245deg)',
+              }}
+            />
+            {/* Center label */}
+            <span
+              className={`${labelSize} relative rounded-full overflow-hidden border-2 border-[#0e1017] grid place-items-center shadow-md`}
+              style={{
+                background: tr?.art
+                  ? undefined
+                  : 'linear-gradient(135deg, var(--blue), #22d3ee)',
+              }}
+            >
+              {tr?.art ? (
+                <img
+                  src={tr.art}
+                  alt={tr.title}
+                  className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <Disc3 className="w-5 h-5 text-white/85" />
+              )}
+              <span
+                aria-hidden="true"
+                className="absolute w-2.5 h-2.5 rounded-full bg-[#141720] ring-2 ring-white/35"
+              />
+            </span>
+          </button>
+
+          {/* Pivoted Tonearm */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 right-1 origin-[85%_15%] transition-transform duration-500 ease-out"
+            style={{
+              transform: music.playing ? 'rotate(14deg)' : 'rotate(-16deg)',
+            }}
+          >
+            <svg width={expanded ? '56' : '38'} height={expanded ? '96' : '64'} viewBox="0 0 40 68">
+              <circle cx="32" cy="8" r="6" fill="var(--panel2)" stroke="var(--muted)" strokeWidth="1.8" />
+              <path
+                d="M32 8 L22 44 L14 57"
+                fill="none"
+                stroke="#cbd5e1"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <rect x="9" y="54" width="8" height="5" rx="1.5" transform="rotate(30 13 56)" fill="var(--blue)" />
+            </svg>
+          </div>
+        </div>
+      );
+
+      return (
+        <div className="flex-1 min-h-0 flex flex-col gap-2">
+          {musicHeader}
+          <div
+            className={`flex-1 min-h-0 flex ${
+              expanded ? 'flex-col md:flex-row items-center justify-center gap-6 md:gap-10 px-2' : 'flex-col justify-center gap-3'
+            } min-w-0`}
+          >
+            {expanded ? (
+              <>
+                {turntable}
+                <div className="w-full max-w-xl flex-1 min-w-0 flex flex-col justify-center gap-4">
+                  <div key={trackSeed} className="anim-data-fade min-w-0">
+                    <b className="block text-2xl sm:text-3xl font-semibold truncate leading-tight">
+                      {tr ? tr.title : 'Нет трека'}
+                    </b>
+                    <span className="block text-sm text-[var(--muted)] truncate mt-1">{subTitleText}</span>
+                  </div>
+                  <div className="h-14 py-1 overflow-hidden">
+                    <MusicVisualizer
+                      playing={music.playing}
+                      isExternal={isExternal}
+                      trackKey={trackSeed}
+                      getFrequencyData={music.getFrequencyData}
+                      variant="spectrum"
+                      barCount={34}
+                    />
+                  </div>
+                  {progressBar}
+                  {controls}
+                </div>
+              </>
+            ) : (
+              <>
+                <div key={trackSeed} className="anim-data-fade flex items-center gap-3.5 min-w-0">
+                  {turntable}
+                  <div className="min-w-0 flex-1 flex flex-col gap-2">
+                    <div className="min-w-0">
+                      <b className="block text-base sm:text-lg font-semibold truncate leading-tight">
+                        {tr ? tr.title : 'Нет трека'}
+                      </b>
+                      <span className="block text-xs text-[var(--muted)] truncate mt-0.5">{subTitleText}</span>
+                    </div>
+                    <div className="h-7 py-0.5 overflow-hidden">
+                      <MusicVisualizer
+                        playing={music.playing}
+                        isExternal={isExternal}
+                        trackKey={trackSeed}
+                        getFrequencyData={music.getFrequencyData}
+                        variant="compact"
+                        barCount={16}
+                      />
+                    </div>
+                  </div>
+                </div>
+                {progressBar}
+                {controls}
+              </>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // Skin 6: Gradient Typography Player — Full-bleed gradient card, bold centered title, no cover box, crisp slider
+    if (skin === 'mini') {
+      const gradThemes = [
+        {
+          name: 'Закат',
+          bg: 'linear-gradient(135deg, #be185d 0%, #c2410c 100%)',
+          isLight: false,
+          playText: '#db2777',
+          fillBg: 'linear-gradient(90deg, #38bdf8 0%, #ffffff 100%)',
+          dotColor: '#ffffff',
+        },
+        {
+          name: 'Фиолет',
+          bg: 'linear-gradient(135deg, #581c87 0%, #2e1065 55%, #172554 100%)',
+          isLight: false,
+          playText: '#6d28d9',
+          fillBg: 'linear-gradient(90deg, #a78bfa 0%, #fb923c 100%)',
+          dotColor: '#ffffff',
+        },
+        {
+          name: 'Полночь',
+          bg: 'linear-gradient(145deg, #1e1b4b 0%, #0f172a 100%)',
+          isLight: false,
+          playText: '#1e1b4b',
+          fillBg: '#818cf8',
+          dotColor: '#ffffff',
+        },
+        {
+          name: 'Светлый',
+          bg: 'linear-gradient(145deg, #f1f5f9 0%, #e2e8f0 100%)',
+          isLight: true,
+          playText: '#ffffff',
+          fillBg: '#f97316',
+          dotColor: '#f97316',
+        },
+      ];
+      const theme = gradThemes[gradThemeIdx % gradThemes.length];
+      const fgPrimary = theme.isLight ? 'text-[#111827]' : 'text-white';
+      const fgMuted = theme.isLight ? 'text-[#4b5563]' : 'text-white/75';
+      const fgSubtle = theme.isLight ? 'text-[#6b7280]' : 'text-white/65';
+      const trackBg = theme.isLight ? 'bg-black/12' : 'bg-white/25';
+
+      return (
+        <div className={`flex-1 min-h-0 flex flex-col gap-2 relative ${fgPrimary}`}>
+          <div
+            aria-hidden="true"
+            className="absolute -inset-6 pointer-events-none transition-[background] duration-500"
+            style={{ background: theme.bg }}
+          />
+          <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 shrink-0 min-h-[2.25rem]">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={cycleGradTheme}
+                  title="Сменить палитру градиента"
+                  className={`px-3 h-9 rounded-xl text-xs font-medium transition shrink-0 ${
+                    theme.isLight
+                      ? 'bg-black/8 hover:bg-black/14 text-[#111827]'
+                      : 'bg-white/15 hover:bg-white/25 text-white'
+                  }`}
+                >
+                  {theme.name}
+                </button>
+                {isExternal && (
+                  <button
+                    type="button"
+                    onClick={() => music.onOpenSourceApp?.()}
+                    className={`inline-flex items-center gap-1 text-xs font-medium hover:underline truncate min-w-0 ${fgPrimary}`}
+                  >
+                    <Radio className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{tr?.sourceApp || 'Плеер'}</span>
+                  </button>
+                )}
+              </div>
+              {onToggleExpand && (
+                <button
+                  type="button"
+                  onClick={onToggleExpand}
+                  aria-label={expanded ? 'Свернуть плеер' : 'Развернуть плеер на всю ширину'}
+                  className={`flex items-center gap-2 px-3.5 h-9 rounded-xl text-xs md:text-sm font-medium transition shrink-0 ${
+                    theme.isLight
+                      ? 'bg-black/8 hover:bg-black/14 text-[#111827]'
+                      : 'bg-white/18 hover:bg-white/28 text-white'
+                  }`}
+                >
+                  {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                  <span>{expanded ? 'Свернуть' : 'На всю ширину'}</span>
+                </button>
+              )}
+            </div>
+
+            <div className={`flex-1 min-h-0 flex flex-col justify-center ${expanded ? 'gap-5 max-w-3xl w-full mx-auto px-2 sm:px-4' : 'gap-3.5'} min-w-0`}>
+              <div key={trackSeed} className="anim-data-fade text-center min-w-0 px-2">
+                <b className={`block ${expanded ? 'text-3xl sm:text-4xl' : 'text-xl sm:text-2xl'} font-bold truncate leading-tight`}>
+                  {tr ? tr.title : 'Нет трека'}
+                </b>
+                <span className={`block text-xs sm:text-sm ${fgMuted} truncate mt-1`}>
+                  {subTitleText}
+                </span>
+              </div>
+
+              {/* Gradient Slider */}
+              <div className="w-full shrink-0">
+                <div
+                  onClick={(e) => {
+                    if (!music.duration) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    music.onSeekRatio((e.clientX - rect.left) / rect.width);
+                  }}
+                  role="slider"
+                  aria-label="Перемотка трека"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(music.progressPct)}
+                  className="py-2 cursor-pointer group"
+                >
+                  <div className={`relative h-1.5 group-hover:h-2 rounded-full ${trackBg} transition-all`}>
+                    <div
+                      className="h-full rounded-full transition-[width] duration-150"
+                      style={{ width: `${music.progressPct.toFixed(1)}%`, background: theme.fillBg }}
+                    />
+                    {music.duration > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full shadow-md transition-[left,transform] duration-150 group-hover:scale-125 pointer-events-none"
+                        style={{
+                          left: `${Math.min(100, Math.max(0, music.progressPct)).toFixed(1)}%`,
+                          backgroundColor: theme.dotColor,
+                        }}
+                      />
+                    )}
+                  </div>
+                </div>
+                <div className={`flex justify-between text-xs ${fgSubtle} tabular-nums leading-none`}>
+                  <span>{fmtTrackTime(music.currentTime)}</span>
+                  <span>{fmtTrackTime(music.duration)}</span>
+                </div>
+              </div>
+
+              {/* Centered Gradient Deck Controls */}
+              <div className="w-full grid grid-cols-[1fr_auto_1fr] items-center shrink-0">
+                <div aria-hidden="true" />
+                <div className={`flex items-center justify-center ${expanded ? 'gap-7 sm:gap-9' : 'gap-5'}`}>
+                  <button
+                    type="button"
+                    onClick={music.onPrev}
+                    aria-label="Назад"
+                    className={`w-11 h-11 rounded-full grid place-items-center transition active:scale-95 ${
+                      theme.isLight ? 'text-[#111827] hover:bg-black/8' : 'text-white hover:bg-white/15'
+                    }`}
+                  >
+                    <SkipBack className="w-5 h-5 fill-current" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={music.onTogglePlay}
+                    aria-label={music.playing ? 'Пауза' : 'Играть'}
+                    className="w-13 h-13 sm:w-14 sm:h-14 grid place-items-center rounded-full shadow-xl hover:scale-[1.04] active:scale-95 transition"
+                    style={{
+                      backgroundColor: theme.isLight ? '#f97316' : '#ffffff',
+                      color: theme.playText,
+                    }}
+                  >
+                    {music.playing ? (
+                      <Pause className="w-6 h-6 fill-current" />
+                    ) : (
+                      <Play className="w-6 h-6 fill-current ml-0.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={music.onNext}
+                    aria-label="Вперёд"
+                    className={`w-11 h-11 rounded-full grid place-items-center transition active:scale-95 ${
+                      theme.isLight ? 'text-[#111827] hover:bg-black/8' : 'text-white hover:bg-white/15'
+                    }`}
+                  >
+                    <SkipForward className="w-5 h-5 fill-current" />
+                  </button>
+                </div>
+                <div className="justify-self-end">
+                  <button
+                    type="button"
+                    onClick={handleArtworkClick}
+                    title={isExternal ? `Открыть ${tr?.sourceApp || 'приложение'}` : 'Выбрать треки с устройства'}
+                    aria-label="Источник музыки"
+                    className={`w-11 h-11 rounded-xl grid place-items-center transition active:scale-95 ${
+                      theme.isLight ? 'text-[#4b5563] hover:bg-black/8' : 'text-white/80 hover:bg-white/15'
+                    }`}
+                  >
+                    {isExternal ? <ExternalLink className="w-4 h-4" /> : <FolderOpen className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Skin 1 (Default): Cover Art + Live Spectrum
+    return (
+      <div className="flex-1 min-h-0 flex flex-col gap-2 relative">
+        {tr?.art && (
+          <div
+            aria-hidden="true"
+            className="absolute -inset-4 opacity-[0.13] blur-2xl scale-110 pointer-events-none bg-center bg-cover"
+            style={{ backgroundImage: `url("${tr.art}")` }}
+          />
+        )}
+        <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-2">
+          {musicHeader}
+          {expanded ? (
+            <div className="flex-1 min-h-0 flex flex-col md:flex-row items-center justify-center gap-6 md:gap-10 px-2 min-w-0">
+              {renderCoverArt('w-44 h-44 sm:w-56 sm:h-56', 'rounded-3xl')}
+              <div className="w-full max-w-xl flex-1 min-w-0 flex flex-col justify-center gap-4">
+                <div key={trackSeed} className="anim-data-fade min-w-0">
+                  <b className="block text-2xl sm:text-3xl font-semibold truncate leading-tight">
+                    {tr ? tr.title : 'Нет трека'}
+                  </b>
+                  <span className="block text-sm text-[var(--muted)] truncate mt-1">{subTitleText}</span>
+                </div>
+                <div className="h-16 sm:h-20 py-1 overflow-hidden">
+                  <MusicVisualizer
+                    playing={music.playing}
+                    isExternal={isExternal}
+                    trackKey={trackSeed}
+                    getFrequencyData={music.getFrequencyData}
+                    variant="spectrum"
+                    barCount={36}
+                  />
+                </div>
+                {progressBar}
+                {controls}
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 flex flex-col justify-center gap-3 min-w-0">
+              <div key={trackSeed} className="anim-data-fade flex items-center gap-3.5 min-w-0">
+                {renderCoverArt('w-20 h-20 sm:w-22 sm:h-22', 'rounded-2xl')}
+                <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                  <div className="min-w-0">
+                    <b className="block text-base sm:text-lg font-semibold truncate leading-tight">
+                      {tr ? tr.title : 'Нет трека'}
+                    </b>
+                    <span className="block text-xs text-[var(--muted)] truncate mt-0.5">{subTitleText}</span>
+                  </div>
+                  <div className="h-7 py-0.5 overflow-hidden">
+                    <MusicVisualizer
+                      playing={music.playing}
+                      isExternal={isExternal}
+                      trackKey={trackSeed}
+                      getFrequencyData={music.getFrequencyData}
+                      variant="spectrum"
+                      barCount={18}
+                    />
+                  </div>
+                </div>
+              </div>
+              {progressBar}
+              {controls}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -2267,7 +3447,9 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
       <div className="flex-1 min-h-0 min-w-0 flex flex-col gap-1.5">
         {renderHeader(
           meta.title,
-          <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-md ${statusBadge.cls}`}>{statusBadge.text}</span>
+          <span key={statusBadge.text} className={`anim-data-fade text-xs font-semibold px-2.5 py-0.5 rounded-md ${statusBadge.cls}`}>
+            {statusBadge.text}
+          </span>
         )}
 
         {/* Two-column body: Left vertical parameter list + Right reading & chart */}
@@ -2301,7 +3483,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
           </div>
 
           {/* Right column: Hero reading, optional gauge bar, chart & stats */}
-          <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-1.5">
+          <div key={chartPid} className="anim-data-fade flex-1 min-w-0 min-h-0 flex flex-col gap-1.5">
             {/* Hero reading row */}
             <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl bg-[var(--panel2)] shrink-0 min-w-0">
               <div className="flex items-center gap-2 min-w-0">
@@ -2401,7 +3583,9 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
   return (
     <>
       <section
-        className="cockpit-panel-widget panel-surface anim-slide-up anim-delay-1 flex-1 min-h-[290px] min-w-0 flex flex-col px-4 pt-3.5 pb-3.5 relative overflow-hidden"
+        className={`cockpit-panel-widget panel-surface anim-slide-up anim-delay-1 flex-1 min-h-[290px] min-w-0 flex flex-col px-4 pt-3.5 pb-3.5 relative overflow-hidden ${
+          expanded ? 'cockpit-panel-expanded' : ''
+        }`}
         aria-label="Виджет приборной панели"
       >
         {/* Top-center 3-dot menu trigger matching original launcher */}
@@ -2445,16 +3629,18 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
           </>
         )}
 
-        {kind === 'speed' && renderSpeed()}
-        {kind === 'rpm' && renderRpm()}
-        {kind === 'trip' && renderTrip()}
-        {kind === 'car' && renderCar()}
-        {kind === 'eco' && renderEco()}
-        {kind === 'weather' && renderWeather()}
-        {kind === 'music' && renderMusic()}
-        {kind === 'compass' && renderCompass()}
-        {kind === 'tpms' && renderTpms()}
-        {kind === 'oil' && renderOil()}
+        <div key={`${kind}-${skin}`} className="anim-widget-enter flex-1 min-h-0 flex flex-col">
+          {kind === 'speed' && renderSpeed()}
+          {kind === 'rpm' && renderRpm()}
+          {kind === 'trip' && renderTrip()}
+          {kind === 'car' && renderCar()}
+          {kind === 'eco' && renderEco()}
+          {kind === 'weather' && renderWeather()}
+          {kind === 'music' && renderMusic()}
+          {kind === 'compass' && renderCompass()}
+          {kind === 'tpms' && renderTpms()}
+          {kind === 'oil' && renderOil()}
+        </div>
       </section>
 
       {pickerMode && (

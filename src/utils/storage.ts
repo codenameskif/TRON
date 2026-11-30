@@ -6,6 +6,8 @@ import type {
   MapShortcutIcon,
   ObdChartPidKey,
   Prefs,
+  RoadTripChecklistItem,
+  RoadTripConfig,
   StatusBarConfig,
   StatusBarIconId,
   TpmsConfig,
@@ -23,20 +25,41 @@ export const DEFAULT_STATUS_BAR_ICON_ORDER: StatusBarIconId[] = [
   'fuel',
   'coolant',
   'voltage',
+  'alerts',
   'weather',
-  'maint',
-  'data',
-  'gsm',
+  'theme',
   'wifi',
   'bt',
+  'data',
+  'gsm',
+  'rpm',
+  'speed',
+  'oilTemp',
+  'oilPress',
+  'cons',
+  'load',
+  'iat',
+  'outTemp',
+  'maint',
   'gps',
   'hotspot',
-  'alerts',
   'wakelock',
-  'theme',
 ];
 
-export const DEFAULT_STATUS_BAR_HIDDEN_ICONS: StatusBarIconId[] = ['hotspot'];
+export const DEFAULT_STATUS_BAR_HIDDEN_ICONS: StatusBarIconId[] = [
+  'rpm',
+  'speed',
+  'oilTemp',
+  'oilPress',
+  'cons',
+  'load',
+  'iat',
+  'outTemp',
+  'maint',
+  'gps',
+  'hotspot',
+  'wakelock',
+];
 
 export function normalizeStatusBarConfig(raw?: Partial<StatusBarConfig>): StatusBarConfig {
   const base = {
@@ -46,19 +69,22 @@ export function normalizeStatusBarConfig(raw?: Partial<StatusBarConfig>): Status
     wf: raw?.wf ?? 0,
     bt: raw?.bt ?? 0,
     md: raw?.md ?? 1,
-    hs: raw?.hs ?? 0,
+    hs: raw?.hs ?? 1,
     bl: raw?.bl ?? 1,
     wc: raw?.wc ?? 0,
     th: raw?.th ?? 1,
-    wk: raw?.wk ?? 1,
+    wk: raw?.wk ?? 0,
   };
 
   const validSet = new Set<StatusBarIconId>(DEFAULT_STATUS_BAR_ICON_ORDER);
+  const defaultHiddenSet = new Set<StatusBarIconId>(DEFAULT_STATUS_BAR_HIDDEN_ICONS);
+  const savedOrderSet = new Set<StatusBarIconId>();
   const order: StatusBarIconId[] = [];
   if (Array.isArray(raw?.iconOrder)) {
     for (const item of raw.iconOrder) {
       if (validSet.has(item as StatusBarIconId) && !order.includes(item as StatusBarIconId)) {
         order.push(item as StatusBarIconId);
+        savedOrderSet.add(item as StatusBarIconId);
       }
     }
   }
@@ -68,9 +94,16 @@ export function normalizeStatusBarConfig(raw?: Partial<StatusBarConfig>): Status
 
   let hidden: StatusBarIconId[];
   if (Array.isArray(raw?.hiddenIcons)) {
-    hidden = Array.from(
-      new Set(raw.hiddenIcons.filter((id): id is StatusBarIconId => validSet.has(id as StatusBarIconId)))
+    const hiddenSet = new Set<StatusBarIconId>(
+      raw.hiddenIcons.filter((id): id is StatusBarIconId => validSet.has(id as StatusBarIconId))
     );
+    // Keep newly added default-hidden icons hidden when migrating older saved configs
+    for (const defId of DEFAULT_STATUS_BAR_ICON_ORDER) {
+      if (!savedOrderSet.has(defId) && defaultHiddenSet.has(defId)) {
+        hiddenSet.add(defId);
+      }
+    }
+    hidden = Array.from(hiddenSet);
   } else {
     const legacyHidden = new Set<StatusBarIconId>(DEFAULT_STATUS_BAR_HIDDEN_ICONS);
     if (base.wf === 2) legacyHidden.add('wifi');
@@ -125,7 +158,8 @@ export const APP_CATALOG: Record<BuiltinAppId, { n: string; d: string; ok?: bool
   phone: { n: 'Телефон', d: 'Быстрый вызов и звонки', ok: true },
   tel: { n: 'Телеметрия и OBD', d: 'Диагностика, ошибки, кастомные PID' },
   trip: { n: 'Бортовой компьютер', d: 'Поездка, расход, запас хода', ok: true },
-  media: { n: 'Музыка', d: 'Треки с устройства и плейлист', ok: true },
+  roadtrip: { n: 'Дальняя дорога', d: 'Чек-лист, погода и готовность авто', ok: true },
+  media: { n: 'Музыка', d: 'Быстрый запуск плеера или музыки', ok: true },
   wx: { n: 'Погода', d: 'Прогноз и дорожные предупреждения' },
   set: { n: 'Настройки', d: 'Экран, тема, погода, Android и APK' },
 };
@@ -137,7 +171,17 @@ export const WIDGET_CATALOG: Record<WidgetKind, { n: string; s: [string, string]
   car: { n: 'Состояние авто', s: [['grid', 'Сетка'], ['list', 'Список'], ['six', '6 показателей']] },
   eco: { n: 'Эко-рейтинг', s: [['gauge', 'Шкала'], ['cards', 'Детальный']] },
   weather: { n: 'Погода', s: [['hours', 'По часам'], ['days', 'По дням']] },
-  music: { n: 'Музыка', s: [['cover', 'С обложкой'], ['mini', 'Компактный']] },
+  music: {
+    n: 'Музыка',
+    s: [
+      ['cover', 'Классика'],
+      ['orbital', 'Орбита'],
+      ['mini', 'Градиент'],
+      ['pulse', 'Студия'],
+      ['viz', 'Аврора'],
+      ['vinyl', 'Винил'],
+    ],
+  },
   compass: { n: 'Компас', s: [['dial', 'Циферблат'], ['digit', 'Цифры']] },
   tpms: { n: 'TPMS', s: [['car', 'Схема авто'], ['list', 'Список']] },
   oil: { n: 'График OBD-II', s: [['chart', 'График'], ['gauge', 'Шкала + график']] },
@@ -235,6 +279,68 @@ export function normalizeMapShortcuts(raw?: unknown): MapShortcut[] {
   return out.length > 0 ? out : DEFAULT_MAP_SHORTCUTS.map((s) => ({ ...s }));
 }
 
+export const DEFAULT_ROAD_TRIP_CHECKLIST: RoadTripChecklistItem[] = [
+  { id: 'rt_fuel', label: 'Топлива хватит до следующей АЗС с запасом', checked: false, hintKey: 'fuel' },
+  { id: 'rt_fluids', label: 'Масло и ОЖ по меткам, омывайка', checked: false, hintKey: 'fluids' },
+  { id: 'rt_tires', label: 'Давление в шинах, запаска и домкрат', checked: false, hintKey: 'tires' },
+  { id: 'rt_docs', label: 'Документы: права, СТС, ОСАГО', checked: false, hintKey: 'docs' },
+  { id: 'rt_safety', label: 'Аптечка, огнетушитель, знак аварийной остановки', checked: false, hintKey: 'safety' },
+  { id: 'rt_offline', label: 'Вода, телефон заряжен, карта скачана офлайн', checked: false, hintKey: 'offline' },
+];
+
+export function createDefaultRoadTripConfig(): RoadTripConfig {
+  return {
+    plannedDistanceKm: 400,
+    manualFuelPct: null,
+    checklist: DEFAULT_ROAD_TRIP_CHECKLIST.map((x) => ({ ...x })),
+  };
+}
+
+export function normalizeRoadTripConfig(raw?: Partial<RoadTripConfig>): RoadTripConfig {
+  const def = createDefaultRoadTripConfig();
+  if (!raw || typeof raw !== 'object') return def;
+  const plannedDistanceKm =
+    typeof raw.plannedDistanceKm === 'number' && Number.isFinite(raw.plannedDistanceKm)
+      ? Math.min(10000, Math.max(20, Math.round(raw.plannedDistanceKm)))
+      : def.plannedDistanceKm;
+  const manualFuelPct =
+    typeof raw.manualFuelPct === 'number' && Number.isFinite(raw.manualFuelPct)
+      ? Math.min(100, Math.max(0, Math.round(raw.manualFuelPct)))
+      : null;
+
+  const validHintKeys = new Set<RoadTripChecklistItem['hintKey']>([
+    'fuel',
+    'fluids',
+    'tires',
+    'docs',
+    'safety',
+    'offline',
+  ]);
+  let checklist: RoadTripChecklistItem[] = [];
+  if (Array.isArray(raw.checklist) && raw.checklist.length > 0) {
+    const seen = new Set<string>();
+    for (const item of raw.checklist.slice(0, 24)) {
+      if (!item || typeof item !== 'object') continue;
+      const id = String(item.id || `rt_${checklist.length}`).slice(0, 40);
+      const label = String(item.label || '').trim().slice(0, 140);
+      if (!label || seen.has(id)) continue;
+      seen.add(id);
+      const hk = validHintKeys.has(item.hintKey) ? item.hintKey : undefined;
+      checklist.push({
+        id,
+        label,
+        checked: Boolean(item.checked),
+        custom: Boolean(item.custom),
+        hintKey: hk,
+      });
+    }
+  }
+  if (checklist.length === 0) {
+    checklist = def.checklist;
+  }
+  return { plannedDistanceKm, manualFuelPct, checklist };
+}
+
 export function isBuiltinAppId(id: string): id is BuiltinAppId {
   return Object.prototype.hasOwnProperty.call(APP_CATALOG, id);
 }
@@ -265,6 +371,8 @@ export function normalizeDock(arr?: (AppId | null)[]): (AppId | null)[] {
 export function createDefaultPrefs(): Prefs {
   return {
     theme: 'dark',
+    effects: 'auto',
+    lastFps: null,
     acc: 0,
     bri: 100,
     abri: false,
@@ -333,6 +441,11 @@ export function createDefaultPrefs(): Prefs {
       offlinePreferEvenOnline: false,
       offlineFile: null,
     },
+    music: {
+      quickMusicApp: 'builtin',
+      interceptSystemMedia: true,
+    },
+    roadTrip: createDefaultRoadTripConfig(),
   };
 }
 
@@ -433,10 +546,40 @@ export function loadPrefs(): Prefs {
             ? parsed.map.offlineFile
             : null,
       },
+      music: {
+        quickMusicApp:
+          parsed.music?.quickMusicApp === 'builtin' ||
+          parsed.music?.quickMusicApp === 'yandex' ||
+          parsed.music?.quickMusicApp === 'spotify' ||
+          parsed.music?.quickMusicApp === 'youtube_music' ||
+          parsed.music?.quickMusicApp === 'vk_music' ||
+          parsed.music?.quickMusicApp === 'apple_music' ||
+          parsed.music?.quickMusicApp === 'custom'
+            ? parsed.music.quickMusicApp
+            : 'builtin',
+        customPackageName:
+          typeof parsed.music?.customPackageName === 'string'
+            ? parsed.music.customPackageName.trim().slice(0, 128)
+            : undefined,
+        customLabel:
+          typeof parsed.music?.customLabel === 'string'
+            ? parsed.music.customLabel.trim().slice(0, 64)
+            : undefined,
+        interceptSystemMedia:
+          parsed.music?.interceptSystemMedia !== undefined
+            ? Boolean(parsed.music.interceptSystemMedia)
+            : true,
+      },
+      roadTrip: normalizeRoadTripConfig(parsed.roadTrip),
       androidAppCache:
         parsed.androidAppCache && typeof parsed.androidAppCache === 'object' ? parsed.androidAppCache : {},
     };
     if (!['dark', 'light', 'auto'].includes(merged.theme)) merged.theme = 'dark';
+    if (!['auto', 'on', 'off'].includes(merged.effects as string)) merged.effects = 'auto';
+    merged.lastFps =
+      typeof parsed.lastFps === 'number' && Number.isFinite(parsed.lastFps)
+        ? Math.max(1, Math.min(240, Math.round(parsed.lastFps)))
+        : null;
     merged.acc = ACCENTS[merged.acc] ? merged.acc | 0 : 0;
     merged.bri = Math.min(100, Math.max(30, Number(merged.bri) || 100));
     merged.name = String(merged.name || '').slice(0, 24);

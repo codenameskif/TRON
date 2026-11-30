@@ -284,11 +284,15 @@ export const OfflineVectorMap: React.FC<{
     const sourceUrl = `pmtiles://${pmtiles.source.getKey()}`;
     const style = buildOfflineVectorStyle(sourceUrl, meta, theme);
 
+    const isCoarsePointer =
+      typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+
     const map = new MapLibreMap({
       container: el,
       style,
       center: [activeLon, activeLat],
       zoom: Math.min(Math.max(13, meta.minZoom), meta.maxZoom || 16),
+      pixelRatio: Math.min(window.devicePixelRatio || 1, isCoarsePointer ? 1.4 : 2),
       attributionControl: false,
     });
     mapRef.current = map;
