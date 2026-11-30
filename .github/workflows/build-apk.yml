@@ -1,3 +1,4 @@
+
 name: Build Android APK
 
 on:
@@ -9,6 +10,10 @@ on:
       - 'v*'
   pull_request:
   workflow_dispatch:
+
+# Разрешаем GitHub Actions создавать Releases
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -41,7 +46,6 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
@@ -70,10 +74,14 @@ jobs:
           path: release-apk/AutoDash-debug.apk
           retention-days: 30
 
-      - name: Attach APK to GitHub Release (on tag push)
+      - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.ref_name }}
+          name: TRON ${{ github.ref_name }}
           files: release-apk/AutoDash-debug.apk
+          generate_release_notes: true
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
