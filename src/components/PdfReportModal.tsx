@@ -148,7 +148,7 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
 
   return (
     <div
-      className="anim-backdrop fixed inset-0 z-[60] bg-black/65 backdrop-blur-sm grid place-items-center p-3 sm:p-4"
+      className="anim-backdrop fixed inset-0 z-[60] bg-black/75 grid place-items-center p-3 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

@@ -608,7 +608,7 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
 
   return (
     <div
-      className="anim-backdrop fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-2 md:p-4"
+      className="anim-backdrop fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2 md:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

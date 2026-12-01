@@ -336,7 +336,7 @@ export const MapShortcutModal: React.FC<MapShortcutModalProps> = ({
 
   return (
     <div
-      className="anim-backdrop fixed inset-0 z-[75] flex items-center justify-center p-2.5 sm:p-4 bg-black/65 backdrop-blur-sm"
+      className="anim-backdrop fixed inset-0 z-[75] flex items-center justify-center p-2.5 sm:p-4 bg-black/75"
       role="dialog"
       aria-modal="true"
       aria-label="Редактирование виджета карты"

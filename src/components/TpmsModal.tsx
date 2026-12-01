@@ -292,7 +292,7 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
 
   return (
     <div
-      className="anim-backdrop fixed inset-0 z-50 bg-black/65 backdrop-blur-sm grid place-items-center p-3 md:p-5"
+      className="anim-backdrop fixed inset-0 z-50 bg-black/75 grid place-items-center p-3 md:p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

@@ -68,7 +68,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
 
   const wrap = (title: string, children: React.ReactNode, wide = false, compact = false) => (
     <div
-      className="anim-backdrop fixed inset-0 z-50 bg-black/60 backdrop-blur-sm grid place-items-center p-3 sm:p-4"
+      className="anim-backdrop fixed inset-0 z-50 bg-black/70 grid place-items-center p-3 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

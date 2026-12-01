@@ -25,6 +25,7 @@ interface AppDockProps {
   dock: (AppId | null)[];
   activeApp: AppId | 'home';
   drivingOn: boolean;
+  vertical?: boolean;
   androidApps?: AndroidAppInfo[];
   androidAppCache?: Record<string, { label: string; icon?: string }>;
   mapSettings?: MapSettingsConfig;
@@ -71,6 +72,7 @@ export const AppDock: React.FC<AppDockProps> = ({
   dock,
   activeApp,
   drivingOn,
+  vertical = false,
   androidApps = [],
   androidAppCache = {},
   mapSettings,
@@ -82,7 +84,13 @@ export const AppDock: React.FC<AppDockProps> = ({
   onConfigureQuickLaunch,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [quickMenu, setQuickMenu] = useState<{ slot: number; appId: AppId; left: number; bottom: number } | null>(null);
+  const [quickMenu, setQuickMenu] = useState<{
+    slot: number;
+    appId: AppId;
+    left: number;
+    top?: number;
+    bottom?: number;
+  } | null>(null);
   const [pickerSlot, setPickerSlot] = useState<number | null>(null);
   const lpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lpFired = useRef(false);
@@ -112,6 +120,12 @@ export const AppDock: React.FC<AppDockProps> = ({
   const openMenuForButton = (btn: HTMLElement, slot: number, appId: AppId) => {
     const r = btn.getBoundingClientRect();
     const w = 240;
+    if (vertical) {
+      const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right + 10));
+      const top = Math.max(8, Math.min(window.innerHeight - 210, r.top));
+      setQuickMenu({ slot, appId, left, top });
+      return;
+    }
     const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
     const bottom = window.innerHeight - r.top + 10;
     setQuickMenu({ slot, appId, left, bottom });
@@ -141,34 +155,53 @@ export const AppDock: React.FC<AppDockProps> = ({
         })
       : [];
 
+  const settingsButton = (
+    <button
+      onClick={() => {
+        if (drivingOn) return;
+        onSettingsClick();
+      }}
+      aria-label="Настройки"
+      title="Настройки"
+      className={`${
+        vertical ? 'flex-[0_0_calc(100%/7)] min-h-[38px] w-full' : 'flex-[0_0_calc(100%/7)] h-14 lg:h-16'
+      } grid place-items-center rounded-xl transition-all active:scale-95 ${
+        activeApp === 'set' ? 'text-[var(--blue)]' : 'text-[var(--nv)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50'
+      }`}
+    >
+      <Settings className={vertical ? 'w-6 h-6 lg:w-7 lg:h-7' : 'w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8'} />
+    </button>
+  );
+
   return (
     <>
       <nav
-        className="panel-surface anim-slide-up anim-delay-2 flex items-center px-2 py-1.5 min-h-[74px] lg:min-h-[78px] select-none"
+        className={`cockpit-dock order-last panel-surface anim-slide-up anim-delay-2 select-none ${
+          vertical
+            ? 'flex flex-col items-center px-1.5 py-2 w-[66px] lg:w-[74px] h-full min-h-0'
+            : 'flex items-center px-2 py-1.5 min-h-[74px] lg:min-h-[78px]'
+        }`}
         aria-label="Приложения"
       >
-        <button
-          onClick={() => {
-            if (drivingOn) return;
-            onSettingsClick();
-          }}
-          aria-label="Настройки"
-          title="Настройки"
-          className={`flex-[0_0_20%] grid place-items-center h-14 lg:h-16 rounded-xl transition-all active:scale-95 ${
-            activeApp === 'set' ? 'text-[var(--blue)]' : 'text-[var(--nv)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50'
-          }`}
-        >
-          <Settings className="w-8 h-8 lg:w-9 lg:h-9" />
-        </button>
+        {!vertical && (
+          <>
+            {settingsButton}
+            <div aria-hidden="true" className="w-px h-8 bg-[var(--psep)]/75 mx-1 shrink-0 rounded-full" />
+          </>
+        )}
 
         <div
           ref={scrollRef}
           onWheel={(e) => {
-            if (e.deltaY && !e.deltaX && scrollRef.current) {
+            if (!vertical && e.deltaY && !e.deltaX && scrollRef.current) {
               scrollRef.current.scrollLeft += e.deltaY;
             }
           }}
-          className="flex-1 min-w-0 flex overflow-x-auto no-scrollbar snap-x"
+          className={
+            vertical
+              ? 'flex-1 min-h-0 w-full flex flex-col overflow-y-auto no-scrollbar snap-y'
+              : 'flex-1 min-w-0 flex overflow-x-auto no-scrollbar snap-x'
+          }
         >
           {dock.map((appId, slot) => {
             if (!appId) {
@@ -177,10 +210,12 @@ export const AppDock: React.FC<AppDockProps> = ({
                   key={`add-${slot}`}
                   onClick={() => setPickerSlot(slot)}
                   aria-label="Добавить программу"
-                  className="flex-[0_0_25%] snap-start grid place-items-center h-14 lg:h-16 rounded-xl text-[var(--muted)] hover:text-[var(--text)] transition-colors"
+                  className={`${
+                    vertical ? 'flex-[0_0_calc(100%/6)] min-h-[38px] w-full' : 'flex-[0_0_calc(100%/6)] h-14 lg:h-16'
+                  } snap-start grid place-items-center rounded-xl text-[var(--muted)] hover:text-[var(--text)] transition-colors`}
                 >
-                  <span className="p-2 rounded-full border-2 border-dashed border-[var(--dim)]">
-                    <Plus className="w-6 h-6" />
+                  <span className="p-1.5 rounded-full border-2 border-dashed border-[var(--dim)]">
+                    <Plus className="w-5 h-5" />
                   </span>
                 </button>
               );
@@ -222,15 +257,28 @@ export const AppDock: React.FC<AppDockProps> = ({
                   if (drivingOn && !info.ok) return;
                   onRunApp(appId);
                 }}
-                className={`flex-[0_0_25%] snap-start grid place-items-center h-14 lg:h-16 rounded-xl transition-all active:scale-95 ${
+                className={`${
+                  vertical ? 'flex-[0_0_calc(100%/6)] min-h-[38px] w-full' : 'flex-[0_0_calc(100%/6)] h-14 lg:h-16'
+                } snap-start grid place-items-center rounded-xl transition-all active:scale-95 ${
                   isActive ? 'text-[var(--blue)]' : 'text-[var(--nv)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50'
                 }`}
               >
-                {renderAppIcon(appId, 'w-7 h-7 lg:w-8 lg:h-8', info.icon)}
+                {renderAppIcon(
+                  appId,
+                  vertical ? 'w-6 h-6 lg:w-7 lg:h-7' : 'w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8',
+                  info.icon
+                )}
               </button>
             );
           })}
         </div>
+
+        {vertical && (
+          <>
+            <div aria-hidden="true" className="w-7 h-px bg-[var(--psep)]/75 my-1 shrink-0 rounded-full" />
+            {settingsButton}
+          </>
+        )}
       </nav>
 
       {/* Long-press / Context menu */}
@@ -239,7 +287,11 @@ export const AppDock: React.FC<AppDockProps> = ({
           <div className="fixed inset-0 z-40" onClick={() => setQuickMenu(null)} />
           <div
             role="menu"
-            style={{ left: quickMenu.left, bottom: quickMenu.bottom }}
+            style={
+              quickMenu.top !== undefined
+                ? { left: quickMenu.left, top: quickMenu.top }
+                : { left: quickMenu.left, bottom: quickMenu.bottom }
+            }
             className="anim-popover fixed z-50 w-60 p-1.5 rounded-2xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl flex flex-col"
           >
             <div className="px-3.5 py-2 text-xs text-[var(--muted)] truncate">{resolveAppMeta(quickMenu.appId).n}</div>

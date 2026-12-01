@@ -7,6 +7,7 @@ import {
   BookOpen,
   Car,
   CarBattery,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -25,6 +26,7 @@ import {
   FolderOpen,
   Fuel,
   Gauge,
+  GripVertical,
   HardDrive,
   Info,
   KeyRound,
@@ -229,6 +231,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
 }) => {
   const [cat, setCat] = useState<SettingsCategory>(initialCat);
   const [barSubCat, setBarSubCat] = useState<'general' | 'icons'>('general');
+  const [iconEditMode, setIconEditMode] = useState(false);
   const [dragIconId, setDragIconId] = useState<StatusBarIconId | null>(null);
   const dragHoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragStartRef = useRef<{ x: number; y: number; id: StatusBarIconId } | null>(null);
@@ -308,6 +311,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
     el.style.scrollBehavior = 'auto';
     el.scrollTop = 0;
     el.style.scrollBehavior = prevBehavior;
+  }, [open, cat, barSubCat]);
+
+  React.useEffect(() => {
+    if (!open || cat !== 'bar' || barSubCat !== 'icons') {
+      if (dragHoldTimerRef.current) {
+        clearTimeout(dragHoldTimerRef.current);
+        dragHoldTimerRef.current = null;
+      }
+      dragStartRef.current = null;
+      dragActiveRef.current = null;
+      setDragIconId(null);
+      setIconEditMode(false);
+    }
   }, [open, cat, barSubCat]);
 
   if (!open) return null;
@@ -462,7 +478,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
 
   return (
     <div
-      className="anim-backdrop fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 md:p-5"
+      className="anim-backdrop fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-2 md:p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -821,6 +837,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
               };
 
               const handleIconPointerDown = (id: StatusBarIconId, e: React.PointerEvent) => {
+                if (!iconEditMode) return;
                 if (e.button !== 0 && e.pointerType === 'mouse') return;
                 clearDragHandlers();
                 dragStartRef.current = { x: e.clientX, y: e.clientY, id };
@@ -829,14 +846,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                   dragActiveRef.current = id;
                   setDragIconId(id);
                   suppressNextClickRef.current = true;
-                }, 200);
+                }, 120);
+
+                const cleanupListeners = () => {
+                  window.removeEventListener('pointermove', onMove);
+                  window.removeEventListener('pointerup', onUp);
+                  window.removeEventListener('pointercancel', onUp);
+                };
 
                 const onMove = (ev: PointerEvent) => {
                   const start = dragStartRef.current;
                   if (!start) return;
                   if (!dragActiveRef.current) {
                     const dist = Math.hypot(ev.clientX - start.x, ev.clientY - start.y);
-                    if (dist > 8) {
+                    if (dist > 5) {
                       if (dragHoldTimerRef.current) {
                         clearTimeout(dragHoldTimerRef.current);
                         dragHoldTimerRef.current = null;
@@ -857,9 +880,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                 };
 
                 const onUp = () => {
-                  window.removeEventListener('pointermove', onMove);
-                  window.removeEventListener('pointerup', onUp);
-                  window.removeEventListener('pointercancel', onUp);
+                  cleanupListeners();
                   const wasDragging = Boolean(dragActiveRef.current);
                   clearDragHandlers();
                   if (wasDragging) {
@@ -940,13 +961,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                   </>
                 ) : (
                   <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                      <p className="text-sm text-[var(--text)] font-medium">
-                        Настройки значков (нажмите и удерживайте для перемещения и сортировки)
-                      </p>
+                    <div className="grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         onClick={() => {
+                          clearDragHandlers();
+                          setIconEditMode((v) => !v);
+                        }}
+                        className={`inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-3 rounded-2xl text-sm font-semibold transition-colors ${
+                          iconEditMode
+                            ? 'bg-[var(--blue)] text-[var(--onb)] shadow-sm'
+                            : 'bg-[var(--panel2)] border border-[var(--bd)] text-[var(--text)] hover:border-[var(--blue)]'
+                        }`}
+                      >
+                        {iconEditMode ? (
+                          <>
+                            <Check className="w-4 h-4" />
+                            Готово
+                          </>
+                        ) : (
+                          <>
+                            <ArrowUpDown className="w-4 h-4" />
+                            Порядок
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearDragHandlers();
+                          setIconEditMode(false);
                           onUpdatePrefs((p) => ({
                             ...p,
                             st: {
@@ -964,9 +1008,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                           }));
                           onToast('Порядок и состав значков сброшены', { sev: 'info' });
                         }}
-                        className="inline-flex items-center gap-1.5 text-xs text-[var(--muted)] hover:text-[var(--text)] px-2.5 py-1.5 rounded-xl bg-[var(--panel2)] transition-colors"
+                        className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-3 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] text-sm font-medium text-[var(--muted)] hover:text-[var(--text)] transition-colors"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
+                        <RotateCcw className="w-4 h-4" />
                         Сбросить
                       </button>
                     </div>
@@ -988,7 +1032,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                 {enabledCount} / {ids.length}
                               </span>
                             </div>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 select-none touch-none">
+                            <div
+                              className={`grid grid-cols-2 sm:grid-cols-3 gap-2.5 select-none ${
+                                iconEditMode ? 'touch-none' : 'touch-pan-y'
+                              }`}
+                            >
                               {ids.map((id) => {
                                 const meta = STATUS_ICON_META[id];
                                 if (!meta) return null;
@@ -1001,22 +1049,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                     data-sb-icon-id={id}
                                     onPointerDown={(e) => handleIconPointerDown(id, e)}
                                     onClick={() => {
-                                      if (suppressNextClickRef.current) return;
+                                      if (suppressNextClickRef.current || iconEditMode) return;
                                       toggleBarIcon(id);
                                     }}
                                     aria-pressed={enabled}
-                                    className={`flex items-center gap-3 min-h-[64px] px-4 py-3 rounded-2xl border text-left transition-all cursor-grab active:cursor-grabbing ${
+                                    className={`flex items-center gap-3 min-h-[64px] px-4 py-3 rounded-2xl border text-left transition-all ${
+                                      iconEditMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                                    } ${
                                       isDragging
                                         ? 'scale-[1.04] ring-2 ring-[var(--blue)] shadow-2xl z-10 bg-[var(--panel2)] border-[var(--blue)] text-[var(--text)]'
                                         : enabled
-                                        ? 'bg-[var(--panel2)] border-[var(--bd)] text-[var(--text)] hover:brightness-105'
-                                        : 'bg-[var(--bg)]/75 border-transparent text-[var(--dim)] opacity-70 hover:opacity-90'
+                                        ? `bg-[var(--panel2)] ${
+                                            iconEditMode ? 'border-dashed border-[var(--blue)]/55' : 'border-[var(--bd)]'
+                                          } text-[var(--text)] hover:brightness-105`
+                                        : `bg-[var(--bg)]/75 ${
+                                            iconEditMode ? 'border-dashed border-[var(--bd)]/70' : 'border-transparent'
+                                          } text-[var(--dim)] opacity-70 hover:opacity-90`
                                     }`}
                                   >
                                     <span className={enabled ? 'text-[var(--text)]' : 'text-[var(--dim)]'}>
                                       {meta.icon}
                                     </span>
-                                    <span className="text-xs sm:text-sm font-medium leading-tight">{meta.label}</span>
+                                    <span className="flex-1 min-w-0 text-xs sm:text-sm font-medium leading-tight">
+                                      {meta.label}
+                                    </span>
+                                    {iconEditMode && (
+                                      <GripVertical className="w-4 h-4 shrink-0 text-[var(--muted)]" />
+                                    )}
                                   </button>
                                 );
                               })}
@@ -1056,7 +1115,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                     })()}
 
                     <p className="text-xs text-[var(--muted)] px-1">
-                      Нажмите на карточку, чтобы включить или скрыть значок в строке состояния. Зажмите и перетащите карточку, чтобы изменить порядок (в том числе между разделами).
+                      Нажмите на карточку, чтобы включить или скрыть значок в строке состояния. Для изменения порядка нажмите кнопку «Порядок».
                     </p>
                   </div>
                 )}
@@ -1942,13 +2001,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                 Для перехвата музыки, радио и обложек нужен не обычный переключатель «Показывать уведомления», а системный доступ{' '}
                                 <b className="font-semibold">Особые разрешения → Доступ к уведомлениям</b> (NotificationListenerService) для AutoDash.
                               </p>
+                              <p className="text-[0.7rem] text-[var(--muted)] leading-relaxed">
+                                На Android 13+ / HyperOS (Xiaomi, Poco) при установке APK вручную переключатель может быть серым: откройте{' '}
+                                <b className="font-medium text-[var(--text)]">О приложении → ⋮ (вверху справа) → Разрешить ограниченные настройки</b>, затем включите «Доступ к уведомлениям».
+                              </p>
                               {(!bridgeCaps.hasGetActiveMediaState || !bridgeCaps.hasOpenMediaListenerSettings) && (
                                 <p className="text-[0.7rem] text-[var(--muted)] leading-relaxed">
                                   В установленной нативной оболочке APK{' '}
                                   {!bridgeCaps.hasGetActiveMediaState
                                     ? 'отсутствует сервис перехвата медиасессий (getActiveMediaState / NotificationListenerService)'
                                     : 'нет прямого вызова openMediaListenerSettings — кнопка открывает общие настройки приложения'}
-                                  . Выдача обычных уведомлений на экране «О приложении» перехват не включит.
+                                  . Без обновления APK-оболочки перехват работать не будет.
                                 </p>
                               )}
                               <button
@@ -2829,7 +2892,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
 
       {showOfflineInfo && (
         <div
-          className="anim-backdrop fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          className="anim-backdrop fixed inset-0 z-[70] bg-black/75 flex items-center justify-center p-4"
           onClick={() => setShowOfflineInfo(false)}
         >
           <div
@@ -2896,7 +2959,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
         const color = ev.sev === 'bad' ? '#ff5a5f' : ev.sev === 'warn' ? '#f5b82e' : 'var(--blue)';
         return (
           <div
-            className="anim-backdrop fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+            className="anim-backdrop fixed inset-0 z-[70] bg-black/75 flex items-center justify-center p-3 sm:p-4"
             onClick={() => setSelectedCustomId(null)}
           >
             <div
@@ -3022,7 +3085,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
 
         return (
           <div
-            className="anim-backdrop fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+            className="anim-backdrop fixed inset-0 z-[70] bg-black/75 flex items-center justify-center p-3 sm:p-4"
             onClick={() => setMaintWizard(null)}
           >
             <div

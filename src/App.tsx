@@ -4,8 +4,8 @@ import { AppsDrawerModal } from './components/AppsDrawerModal';
 import { Dialogs, type ActiveDialogKind } from './components/Dialogs';
 import { DrivingMode } from './components/DrivingMode';
 import { MaintenanceCard } from './components/MaintenanceCard';
-import { MapPanel } from './components/MapPanel';
-import { NotificationTicker, type TickerBriefingItem } from './components/NotificationTicker';
+import { MapPanel, type MapRoadStatus } from './components/MapPanel';
+import { AlertMessageIcon } from './components/NotificationTicker';
 import { PdfReportModal } from './components/PdfReportModal';
 import { RoadTripModal } from './components/RoadTripModal';
 import { SettingsModal, type SettingsCategory } from './components/SettingsModal';
@@ -121,11 +121,28 @@ export default function App() {
   const [mapExpanded, setMapExpanded] = useState(false);
   const [musicExpanded, setMusicExpanded] = useState(false);
 
-  const [toast, setToast] = useState<{ msg: string; sev: 'bad' | 'warn' | 'ok' | 'info' } | null>(null);
+  const [toast, setToast] = useState<{
+    id: number;
+    msg: string;
+    sub?: string;
+    lines?: { label?: string; text: string }[];
+    sev: 'bad' | 'warn' | 'ok' | 'info';
+    ic?: string;
+    targetAlert?: AlertItem;
+    target?: 'alerts' | 'telemetry' | 'wx';
+  } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [flashMsg, setFlashMsg] = useState<{ sev: 'bad' | 'warn' | 'ok' | 'info'; ic: string; t: string; s?: string } | null>(null);
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [startupStage, setStartupStage] = useState<'greeting' | 'systems' | 'warnings' | 'road'>('greeting');
+  const toastIdRef = useRef(0);
+  const briefingTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const briefingActiveRef = useRef(true);
+  const seenAlertKeysRef = useRef<Set<string>>(new Set());
+  const alertToastsReadyRef = useRef(false);
+  const [alertToastsReady, setAlertToastsReady] = useState(false);
+  const [isLandscapeDock, setIsLandscapeDock] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(min-width: 1024px), (orientation: landscape) and (min-width: 600px)').matches
+      : true
+  );
 
   const [online, setOnline] = useState<boolean>(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [webNetInfo, setWebNetInfo] = useState<{ type?: string; effectiveType?: string } | null>(() => {
@@ -155,20 +172,53 @@ export default function App() {
   });
   const wakeLock = useWakeLock(prefs.wakeLock);
 
-  const showToast = useCallback(
-    (msg: string, opts?: { sev?: 'bad' | 'warn' | 'ok' | 'info'; ic?: string }) => {
-      const sev = opts?.sev || 'info';
-      setToast({ msg, sev });
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-      toastTimer.current = setTimeout(() => setToast(null), 2800);
+  const cancelStartupBriefing = useCallback(() => {
+    if (briefingTimersRef.current.length > 0) {
+      briefingTimersRef.current.forEach((t) => clearTimeout(t));
+      briefingTimersRef.current = [];
+    }
+    briefingActiveRef.current = false;
+  }, []);
 
-      if (opts?.ic) {
-        setFlashMsg({ sev, ic: opts.ic, t: msg });
-        if (flashTimer.current) clearTimeout(flashTimer.current);
-        flashTimer.current = setTimeout(() => setFlashMsg(null), 3500);
+  const showToast = useCallback(
+    (
+      msg: string,
+      opts?: {
+        sev?: 'bad' | 'warn' | 'ok' | 'info';
+        ic?: string;
+        sub?: string;
+        lines?: { label?: string; text: string }[];
+        durationMs?: number;
+        targetAlert?: AlertItem;
+        target?: 'alerts' | 'telemetry' | 'wx';
+        isBriefing?: boolean;
       }
+    ) => {
+      if (!opts?.isBriefing) {
+        cancelStartupBriefing();
+        if (!alertToastsReadyRef.current) {
+          alertToastsReadyRef.current = true;
+          setAlertToastsReady(true);
+        }
+      }
+      const sev = opts?.sev || 'info';
+      const id = ++toastIdRef.current;
+      setToast({
+        id,
+        msg,
+        sub: opts?.sub,
+        lines: opts?.lines,
+        sev,
+        ic: opts?.ic,
+        targetAlert: opts?.targetAlert,
+        target: opts?.target,
+      });
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      toastTimer.current = setTimeout(() => {
+        setToast((cur) => (cur?.id === id ? null : cur));
+      }, opts?.durationMs ?? (sev === 'bad' || sev === 'warn' ? 4200 : 3000));
     },
-    []
+    [cancelStartupBriefing]
   );
 
   const updatePrefs = useCallback((updater: (prev: Prefs) => Prefs) => {
@@ -201,16 +251,13 @@ export default function App() {
     };
   }, []);
 
-  // Sequential startup briefing: Greeting -> Systems summary -> Warnings -> Road conditions
+  // Responsive layout listener for left-edge vertical dock in landscape
   useEffect(() => {
-    const tSystems = setTimeout(() => setStartupStage('systems'), 4000);
-    const tWarnings = setTimeout(() => setStartupStage('warnings'), 8500);
-    const tRoad = setTimeout(() => setStartupStage('road'), 13000);
-    return () => {
-      clearTimeout(tSystems);
-      clearTimeout(tWarnings);
-      clearTimeout(tRoad);
-    };
+    const mq = window.matchMedia('(min-width: 1024px), (orientation: landscape) and (min-width: 600px)');
+    const sync = () => setIsLandscapeDock(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
   }, []);
 
   // System theme watcher
@@ -283,7 +330,7 @@ export default function App() {
       const { low } = classifyFps(fps);
       setAutoLowFps(low);
       updatePrefs((p) => (p.lastFps === fps ? p : { ...p, lastFps: fps }));
-      if (low) {
+      if (low && !briefingActiveRef.current) {
         showToast(`Низкий FPS (${fps} кадров/с) — эффекты упрощены`, { sev: 'info' });
       }
     }, 2800);
@@ -309,7 +356,6 @@ export default function App() {
         telemetryOpen: telemetryOpenRef.current,
         tpmsModalOpen: tpmsOpenRef.current,
         activeWidget: prefsRef.current.wd.w,
-        chartPid: prefsRef.current.wd.chartPid || 'oilp',
         drivingOn: drivingActiveRef.current,
         customPids: prefsRef.current.customPids,
         savedObd: prefsRef.current.obd,
@@ -586,13 +632,16 @@ export default function App() {
     return 0;
   }, [obd.v.spd, gpsPos]);
 
+  const tripInputsRef = useRef({ speedKmh: 0, rpm: obd.v.rpm, maf: obd.v.maf, obdOdo: obd.obdOdo });
+  tripInputsRef.current = { speedKmh, rpm: obd.v.rpm, maf: obd.v.maf, obdOdo: obd.obdOdo };
+
   // Trip computer 1s accumulator + GPS odometer increment when OBD odometer absent
   useEffect(() => {
     const id = setInterval(() => {
-      const spd = speedKmh;
+      const { speedKmh: spd, rpm: rawRpm, maf: rawMaf, obdOdo } = tripInputsRef.current;
       const dtKm = spd / 3600;
-      const rpm = obdManager.isFresh('rpm') ? (obd.v.rpm ?? 0) : 0;
-      const maf = obdManager.isFresh('maf') ? (obd.v.maf ?? null) : null;
+      const rpm = obdManager.isFresh('rpm') ? (rawRpm ?? 0) : 0;
+      const maf = obdManager.isFresh('maf') ? (rawMaf ?? null) : null;
       // Stoichiometric gasoline fuel flow approx: (MAF g/s / 14.7) / 740 g/L
       const fuelSecL = maf != null ? maf / (14.7 * 740) : spd > 3 ? (dtKm * 8.5) / 100 : rpm >= 300 ? 0.00025 : 0;
       const movingOrRunning = spd >= 2 || rpm >= 300;
@@ -615,12 +664,12 @@ export default function App() {
         return next;
       });
 
-      if (dtKm > 0 && !obd.obdOdo) {
+      if (dtKm > 0 && !obdOdo) {
         updatePrefs((p) => ({ ...p, m: { ...p.m, odo: p.m.odo + dtKm } }));
       }
     }, 1000);
     return () => clearInterval(id);
-  }, [speedKmh, obd.v.rpm, obd.v.maf, obd.obdOdo, updatePrefs]);
+  }, [updatePrefs]);
 
   // Engine Warm-up State Machine
   useEffect(() => {
@@ -907,144 +956,236 @@ export default function App() {
     outTemp: obdManager.isFresh('out') ? (obd.v.out as number) : null,
   };
 
-  const roadStatus: TickerBriefingItem = useMemo(() => {
+  const roadStatus: MapRoadStatus = useMemo(() => {
     if (!wx) {
       return {
         sev: 'info',
         ic: 'cloud',
         t: 'Дорожная обстановка',
-        s: 'Прогноз не загружен · нажмите для обновления',
-        target: 'wx',
+        s: prefs.wxOn ? 'Прогноз не загружен · нажмите для обновления' : 'Погода отключена в настройках',
       };
     }
     const v = getWeatherView(wx);
-    const drvWx = getDrivingWeatherStatus(v.cur, v.soon);
-    const wxWarnings = getWeatherWarnings(v.cur, v.soon);
-    const condText = `${drvWx.condition} · ${fmtDeg(v.cur.t, prefs.wu, true)} · ветер ${fmtWind(v.cur.w)}`;
-    if (drvWx.roadAlert) {
-      const roadIc = wxWarnings[0]?.ic || (v.cur.w >= 15 ? 'wind' : v.cur.t <= 2 ? 'ice' : 'alert');
-      return {
-        sev: drvWx.sev,
-        ic: roadIc,
-        t: drvWx.roadAlert,
-        s: condText,
-        target: 'wx',
-      };
-    }
+    const drv = getDrivingWeatherStatus(v.cur, v.soon);
+    const alertText = (drv.roadAlert || '').toLowerCase();
+    const ic =
+      v.cur.c >= 95
+        ? 'thunder'
+        : alertText.includes('гололёд') || alertText.includes('наледь')
+        ? 'ice'
+        : alertText.includes('снег')
+        ? 'snow'
+        : alertText.includes('дожд') || alertText.includes('мокрая') || alertText.includes('ливень')
+        ? 'rain'
+        : alertText.includes('туман')
+        ? 'fog'
+        : alertText.includes('ветер')
+        ? 'wind'
+        : drv.sev === 'bad' || drv.sev === 'warn'
+        ? 'alert'
+        : 'road';
     return {
-      sev: 'ok',
-      ic: 'road',
-      t: 'Дорога безопасна',
-      s: `${condText} · осадков и гололёда нет`,
-      target: 'wx',
+      sev: drv.sev,
+      ic,
+      t: drv.roadAlert || 'Дорога безопасна',
+      s: `${drv.condition} · ${fmtDeg(v.cur.t, prefs.wu)} · ветер ${fmtWind(v.cur.w)}`,
     };
-  }, [wx, prefs.wu]);
+  }, [wx, prefs.wu, prefs.wxOn]);
 
-  const briefingItem: TickerBriefingItem | null = useMemo(() => {
-    if (startupStage === 'greeting') {
-      return {
+  const systemsBriefing = useMemo(() => {
+    const oilLeft = Math.max(0, Math.round(prefs.m.oilAt + prefs.m.oi - prefs.m.odo));
+    const svcLeft = Math.max(0, Math.round(prefs.m.toAt + prefs.m.si - prefs.m.odo));
+    const tire = getTireInfo(prefs.m, wx, prefs.wu);
+    const hasCustomBad = (prefs.m.customItems || []).some(
+      (item) => evaluateCustomMaintenanceItem(item, prefs.m.odo).sev === 'bad'
+    );
+    const hasCustomWarn = (prefs.m.customItems || []).some(
+      (item) => evaluateCustomMaintenanceItem(item, prefs.m.odo).sev === 'warn'
+    );
+
+    const hasTelemetry = voltage != null || coolantC != null || fuelPct != null;
+    const telLine = hasTelemetry
+      ? [
+          voltage != null ? `АКБ ${voltage.toFixed(1)} В` : null,
+          coolantC != null ? `ОЖ ${fmtDeg(coolantC, prefs.wu)}` : null,
+          fuelPct != null ? `Бак ${Math.round(fuelPct)}%` : null,
+          obd.mil ? 'Check Engine!' : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : obd.tx || obd.demo
+      ? 'Датчики OBD активны · ошибок нет'
+      : 'Бортовые системы запущены · OBD не подключён';
+
+    const maintLine = `Масло: ${oilLeft === 0 ? 'пора менять!' : fmtKm(oilLeft)} · ТО: ${
+      svcLeft === 0 ? 'просрочено!' : fmtKm(svcLeft)
+    } · Шины: ${tire.lvl !== 'ok' ? tire.dueText : tire.label}`;
+
+    const isBad =
+      obd.mil ||
+      oilLeft === 0 ||
+      svcLeft === 0 ||
+      tire.lvl === 'bad' ||
+      hasCustomBad ||
+      (voltage != null && voltage < 11.7) ||
+      (coolantC != null && coolantC >= 105);
+    const isWarn =
+      oilLeft < 1000 ||
+      svcLeft < 1000 ||
+      tire.lvl === 'warn' ||
+      hasCustomWarn ||
+      (fuelPct != null && fuelPct <= 15) ||
+      (voltage != null && voltage < 12.1);
+
+    const sev: 'bad' | 'warn' | 'ok' = isBad ? 'bad' : isWarn ? 'warn' : 'ok';
+    return {
+      sev,
+      lines: [
+        { label: 'Системы', text: telLine },
+        { label: 'Сроки', text: maintLine },
+      ],
+    };
+  }, [prefs.m, prefs.wu, wx, voltage, coolantC, fuelPct, obd.mil, obd.tx, obd.demo]);
+
+  const briefingSnapshotRef = useRef({
+    roadStatus,
+    systemsBriefing,
+    alerts,
+  });
+  briefingSnapshotRef.current = {
+    roadStatus,
+    systemsBriefing,
+    alerts,
+  };
+
+  // Classic 3-stage startup briefing inside centered HUD toasts:
+  // 1) Приветствие -> 2) Проверка систем и сроков -> 3) Дорожная ситуация
+  useEffect(() => {
+    const d = new Date();
+    briefingActiveRef.current = true;
+    const t1 = setTimeout(() => {
+      if (!briefingActiveRef.current) return;
+      showToast(getGreeting(prefsRef.current.name, d), {
         sev: 'ok',
-        ic: getGreetingIconKey(now),
-        t: getGreeting(prefs.name, now),
-        s: 'Запуск бортовых систем · удачной поездки',
-      };
-    }
+        ic: getGreetingIconKey(d),
+        sub: 'Запуск бортовых систем · удачной поездки',
+        durationMs: 2600,
+        isBriefing: true,
+      });
+    }, 350);
 
-    if (startupStage === 'systems') {
-      const oilLeft = Math.max(0, Math.round(prefs.m.oilAt + prefs.m.oi - prefs.m.odo));
-      const svcLeft = Math.max(0, Math.round(prefs.m.toAt + prefs.m.si - prefs.m.odo));
-      const tire = getTireInfo(prefs.m, wx, prefs.wu);
-      const telParts: string[] = [];
-      if (voltage != null) telParts.push(`АКБ ${voltage.toFixed(1)} В`);
-      if (coolantC != null) telParts.push(`ОЖ ${fmtDeg(coolantC, prefs.wu, true)}`);
-      if (fuelPct != null) telParts.push(`Бак ${Math.round(fuelPct)}%`);
-      if (telParts.length === 0) {
-        telParts.push(obd.tx ? 'OBD-II подключён' : obd.demo ? 'OBD-II демо' : 'ЭБУ ожидание');
-      }
-      const svcSummary = `Масло ${fmtKm(oilLeft)} · ТО ${fmtKm(svcLeft)} · Шины: ${tire.label.toLowerCase()}`;
-      const sysSev: 'bad' | 'warn' | 'ok' =
-        oilLeft === 0 ||
-        svcLeft === 0 ||
-        tire.lvl === 'bad' ||
-        (voltage != null && voltage < 11.6) ||
-        (coolantC != null && coolantC >= 105)
-          ? 'bad'
-          : oilLeft < 1000 || svcLeft < 1000 || tire.lvl === 'warn' || (voltage != null && voltage < 12.1)
-          ? 'warn'
-          : 'ok';
-
-      return {
-        sev: sysSev,
+    const t2 = setTimeout(() => {
+      if (!briefingActiveRef.current) return;
+      const snap = briefingSnapshotRef.current;
+      showToast('Проверка систем и сроков', {
+        sev: snap.systemsBriefing.sev,
         ic: 'systems',
-        t: 'Сводка систем',
-        lines: [
-          { t: 'Сводка систем', s: telParts.join(' · ') },
-          { t: 'ТО и расходники', s: svcSummary },
-        ],
+        lines: snap.systemsBriefing.lines,
         target: 'telemetry',
-      };
-    }
+        durationMs: 3400,
+        isBriefing: true,
+      });
+    }, 3150);
 
-    if (startupStage === 'warnings') {
-      if (alerts.length === 0) {
-        return {
-          sev: 'ok',
-          ic: 'check',
-          t: 'Предупреждений нет',
-          s: 'По ЭБУ, обслуживанию и погоде всё в норме',
-          target: 'alerts',
-        };
-      }
-      const first = alerts[0];
-      const second = alerts[1];
-      return {
-        sev: first.sev,
-        ic: first.ic,
-        t: `Предупреждения (${alerts.length}): ${first.t}`,
+    const t3 = setTimeout(() => {
+      if (!briefingActiveRef.current) return;
+      const snap = briefingSnapshotRef.current;
+      showToast('Дорожная ситуация', {
+        sev: snap.roadStatus.sev,
+        ic: snap.roadStatus.ic,
         lines: [
-          { t: `Предупреждения (${alerts.length}): ${first.t}`, s: first.s },
-          ...(second
-            ? [{ t: second.t, s: alerts.length > 2 ? `${second.s} · +${alerts.length - 2}` : second.s }]
-            : []),
+          { text: snap.roadStatus.t },
+          ...(snap.roadStatus.s ? [{ text: snap.roadStatus.s }] : []),
         ],
-        target: 'alerts',
-      };
+        target: 'wx',
+        durationMs: 3200,
+        isBriefing: true,
+      });
+    }, 6750);
+
+    const t4 = setTimeout(() => {
+      briefingActiveRef.current = false;
+      // Seed alerts already summarized during the 3-stage briefing so Stage 3 doesn't immediately double-toast
+      briefingSnapshotRef.current.alerts
+        .filter((a) => a.sev === 'bad' || a.sev === 'warn')
+        .forEach((a) => seenAlertKeysRef.current.add(`${a.src}:${a.k || a.t}:${a.sev}`));
+      alertToastsReadyRef.current = true;
+      setAlertToastsReady(true);
+    }, 10200);
+
+    briefingTimersRef.current = [t1, t2, t3, t4];
+    return () => cancelStartupBriefing();
+  }, [showToast, cancelStartupBriefing]);
+
+  // Cancel remaining startup briefing if user opens a modal/fullscreen view
+  useEffect(() => {
+    if (hasFullscreenModal && briefingActiveRef.current) {
+      cancelStartupBriefing();
+      alertToastsReadyRef.current = true;
+      setAlertToastsReady(true);
     }
+  }, [hasFullscreenModal, cancelStartupBriefing]);
 
-    return null;
-  }, [startupStage, now, prefs.name, prefs.m, prefs.wu, wx, voltage, coolantC, fuelPct, obd.tx, obd.demo, alerts]);
+  // Surface newly triggered warnings/critical alerts as transient HUD toasts
+  useEffect(() => {
+    const activeWarnings = alerts.filter((a) => a.sev === 'bad' || a.sev === 'warn');
+    const activeKeys = new Set(activeWarnings.map((a) => `${a.src}:${a.k || a.t}:${a.sev}`));
+    // Prune resolved alerts so they can notify again if they reoccur
+    for (const k of Array.from(seenAlertKeysRef.current)) {
+      if (!activeKeys.has(k)) seenAlertKeysRef.current.delete(k);
+    }
+    if (!alertToastsReady || !alertToastsReadyRef.current) return;
+    const unseen = activeWarnings.filter((a) => !seenAlertKeysRef.current.has(`${a.src}:${a.k || a.t}:${a.sev}`));
+    if (unseen.length === 0) return;
+    activeWarnings.forEach((a) => seenAlertKeysRef.current.add(`${a.src}:${a.k || a.t}:${a.sev}`));
+    const top = unseen[0];
+    showToast(top.t, {
+      sev: top.sev,
+      ic: top.ic,
+      sub: unseen.length > 1 ? `${top.s} · ещё ${unseen.length - 1}` : top.s,
+      targetAlert: unseen.length === 1 ? top : undefined,
+      target: unseen.length > 1 ? 'alerts' : undefined,
+      durationMs: 4400,
+    });
+  }, [alerts, alertToastsReady, showToast]);
 
-  const handleTickerTap = (alert?: AlertItem, target?: 'alerts' | 'telemetry' | 'wx') => {
-    if (alert) {
-      if (alert.src === 'wx') setActiveDialog('wx');
-      else if (alert.src === 'tr') setActiveDialog('tire');
-      else if (alert.src === 'sv') {
-        if (alert.k === 'svc') setActiveDialog('svc');
-        else if (alert.k && alert.k.startsWith('custom:')) setActiveDialog(alert.k as ActiveDialogKind);
-        else setActiveDialog('oil');
-      } else if (alert.src === 'obd') {
-        if (alert.k === 'tpms') {
+  const handleToastAction = useCallback(() => {
+    if (!toast) return;
+    const { targetAlert, target } = toast;
+    setToast(null);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    if (targetAlert) {
+      if (targetAlert.src === 'wx') setActiveDialog('wx');
+      else if (targetAlert.src === 'tr') setActiveDialog('tire');
+      else if (targetAlert.src === 'sv') {
+        if (targetAlert.k === 'svc') setActiveDialog('svc');
+        else if (targetAlert.k && targetAlert.k.startsWith('custom:')) {
+          setActiveDialog(targetAlert.k as ActiveDialogKind);
+        } else {
+          setActiveDialog('oil');
+        }
+      } else if (targetAlert.src === 'obd') {
+        if (targetAlert.k === 'tpms') {
           setTpmsOpen(true);
         } else {
-          setTelemetryTab(alert.k === 'dtc' ? 'dtc' : 'live');
+          setTelemetryTab(targetAlert.k === 'dtc' ? 'dtc' : 'live');
           setTelemetryOpen(true);
         }
-      } else setActiveDialog('alerts');
+      } else {
+        setActiveDialog('alerts');
+      }
       return;
     }
     if (target === 'telemetry') {
       setTelemetryTab('live');
       setTelemetryOpen(true);
-      return;
-    }
-    if (target === 'wx') {
+    } else if (target === 'wx') {
       if (!wx) refreshWeather(false);
       else setActiveDialog('wx');
-      return;
+    } else if (target === 'alerts') {
+      setActiveDialog('alerts');
     }
-    if (!wx && target !== 'alerts') refreshWeather(false);
-    else setActiveDialog('alerts');
-  };
+  }, [toast, wx, refreshWeather]);
 
   const isNight = weatherDayNight ? !weatherDayNight.isDay : now.getHours() >= 21 || now.getHours() < 6;
   const effectiveBri = prefs.abri && isNight ? Math.min(prefs.bri, 65) : prefs.bri;
@@ -1255,10 +1396,51 @@ export default function App() {
         return (
       <main
         className={`cockpit-grid cockpit-underlay flex-1 min-h-0 grid grid-cols-1 ${
-          isAnyExpanded ? 'grid-rows-[1fr_auto_auto]' : 'grid-rows-[auto_1fr]'
+          isAnyExpanded ? 'grid-rows-[1fr_auto]' : 'grid-rows-[auto_1fr_auto]'
         } gap-3`}
       >
-        {/* Left Column: Maintenance + Main Widget (hidden when map is expanded to full width) */}
+        {/* Left Edge (or Bottom on narrow portrait): App Dock */}
+        <AppDock
+          vertical={isLandscapeDock}
+          dock={prefs.dock}
+          activeApp={activeApp}
+          drivingOn={drivingOn}
+          androidApps={androidApps}
+          androidAppCache={prefs.androidAppCache}
+          mapSettings={prefs.map}
+          musicSettings={prefs.music}
+          onSettingsClick={() => handleRunApp('set')}
+          onRunApp={handleRunApp}
+          onConfigureQuickLaunch={(target) => {
+            setAppsOpen(false);
+            if (target === 'media') refreshAndroidAppsList();
+            setSettingsCat(target === 'media' ? 'media' : 'wx');
+            setSettingsOpen(true);
+          }}
+          onReplaceSlot={(slot, appId, androidMeta) => {
+            updatePrefs((p) => {
+              const next = p.dock.slice();
+              next[slot] = appId;
+              const nextCache = { ...(p.androidAppCache || {}) };
+              if (androidMeta) {
+                nextCache[androidMeta.packageName] = {
+                  label: androidMeta.label,
+                  icon: androidMeta.icon,
+                };
+              }
+              return { ...p, dock: normalizeDock(next), androidAppCache: nextCache };
+            });
+          }}
+          onUnpinSlot={(slot) => {
+            updatePrefs((p) => {
+              const next = p.dock.slice();
+              next.splice(slot, 1);
+              return { ...p, dock: normalizeDock(next) };
+            });
+          }}
+        />
+
+        {/* Widgets Column: Maintenance + Main Widget (hidden when map is expanded to full width) */}
         {!mapExpanded && (
           <div className={`flex flex-col gap-3 min-h-0 min-w-0 ${isMusicExpanded ? 'cockpit-panel-expanded' : ''}`}>
             {!isMusicExpanded && (
@@ -1318,15 +1500,6 @@ export default function App() {
                   },
                 }));
               }}
-              onSelectChartPid={(chartPid) =>
-                updatePrefs((p) => ({
-                  ...p,
-                  wd: {
-                    ...p.wd,
-                    chartPid,
-                  },
-                }))
-              }
               onResetTrip={() => {
                 const fresh: TripState = {
                   distanceKm: 0,
@@ -1360,66 +1533,21 @@ export default function App() {
           speedKmh={speedKmh}
           shortcuts={prefs.mapShortcuts}
           mapSettings={prefs.map}
+          roadStatus={roadStatus}
           expanded={mapExpanded}
           onToggleExpand={() => {
             setMusicExpanded(false);
             setMapExpanded((v) => !v);
+          }}
+          onTapRoadStatus={() => {
+            if (!wx) refreshWeather(false);
+            else setActiveDialog('wx');
           }}
           onUpdateMapSettings={(next) => updatePrefs((p) => ({ ...p, map: next }))}
           onUpdateShortcuts={(next) => updatePrefs((p) => ({ ...p, mapShortcuts: next }))}
           onToast={showToast}
         />
         )}
-
-        {/* Bottom Left: App Dock */}
-        <AppDock
-          dock={prefs.dock}
-          activeApp={activeApp}
-          drivingOn={drivingOn}
-          androidApps={androidApps}
-          androidAppCache={prefs.androidAppCache}
-          mapSettings={prefs.map}
-          musicSettings={prefs.music}
-          onSettingsClick={() => handleRunApp('set')}
-          onRunApp={handleRunApp}
-          onConfigureQuickLaunch={(target) => {
-            setAppsOpen(false);
-            if (target === 'media') refreshAndroidAppsList();
-            setSettingsCat(target === 'media' ? 'media' : 'wx');
-            setSettingsOpen(true);
-          }}
-          onReplaceSlot={(slot, appId, androidMeta) => {
-            updatePrefs((p) => {
-              const next = p.dock.slice();
-              next[slot] = appId;
-              const nextCache = { ...(p.androidAppCache || {}) };
-              if (androidMeta) {
-                nextCache[androidMeta.packageName] = {
-                  label: androidMeta.label,
-                  icon: androidMeta.icon,
-                };
-              }
-              return { ...p, dock: normalizeDock(next), androidAppCache: nextCache };
-            });
-          }}
-          onUnpinSlot={(slot) => {
-            updatePrefs((p) => {
-              const next = p.dock.slice();
-              next.splice(slot, 1);
-              return { ...p, dock: normalizeDock(next) };
-            });
-          }}
-        />
-
-        {/* Bottom Right: Notification Ticker */}
-        <NotificationTicker
-          alerts={alerts}
-          hasWeather={!!wx}
-          briefingItem={briefingItem}
-          roadStatus={roadStatus}
-          flashMessage={flashMsg}
-          onTap={handleTickerTap}
-        />
       </main>
         );
       })()}
@@ -1680,19 +1808,96 @@ export default function App() {
       )}
 
       {/* Centered HUD Notification */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed inset-0 z-[85] flex items-center justify-center p-6 pointer-events-none"
-        >
-          <div className="hud-toast anim-toast min-w-[260px] max-w-[min(90vw,440px)] min-h-[116px] px-8 py-6 rounded-2xl shadow-2xl flex items-center justify-center text-center">
+      {toast && (() => {
+        const isInteractive = Boolean(toast.targetAlert || toast.target);
+        const hasRichBody = Boolean(toast.ic || (toast.lines && toast.lines.length > 0));
+        const sevIconClasses =
+          toast.sev === 'bad'
+            ? 'text-[#ff5b5b] bg-[#ff5b5b]/15'
+            : toast.sev === 'warn'
+            ? 'text-[#f5c02e] bg-[#f5c02e]/15'
+            : toast.sev === 'ok'
+            ? 'text-[#34c759] bg-[#34c759]/15'
+            : 'text-[var(--blue)] bg-[var(--blue)]/15';
+
+        const inner = hasRichBody ? (
+          <>
+            {toast.ic && (
+              <span
+                className={`shrink-0 w-11 h-11 rounded-xl grid place-items-center ${sevIconClasses}`}
+              >
+                <AlertMessageIcon ic={toast.ic} className="w-6 h-6" />
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="text-base sm:text-lg font-semibold tracking-tight leading-snug text-white">
+                {toast.msg}
+              </div>
+              {toast.lines && toast.lines.length > 0 ? (
+                <div className="flex flex-col gap-1 mt-1.5">
+                  {toast.lines.map((line, i) => (
+                    <div
+                      key={i}
+                      className="text-xs sm:text-sm leading-snug text-white/80 flex items-baseline gap-2"
+                    >
+                      {line.label && (
+                        <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-white/50">
+                          {line.label}
+                        </span>
+                      )}
+                      <span className="min-w-0">{line.text}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                toast.sub && (
+                  <div className="text-xs sm:text-sm text-white/75 leading-snug mt-0.5">
+                    {toast.sub}
+                  </div>
+                )
+              )}
+            </div>
+          </>
+        ) : (
+          <>
             <span className="text-lg md:text-xl font-semibold tracking-tight leading-snug text-white">
               {toast.msg}
             </span>
+            {toast.sub && (
+              <span className="text-xs sm:text-sm text-white/75 leading-snug">
+                {toast.sub}
+              </span>
+            )}
+          </>
+        );
+
+        const cardCls = hasRichBody
+          ? 'hud-toast anim-toast min-w-[280px] max-w-[min(92vw,500px)] px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-4 text-left'
+          : 'hud-toast anim-toast min-w-[260px] max-w-[min(90vw,440px)] min-h-[116px] px-8 py-6 rounded-2xl shadow-2xl flex flex-col items-center justify-center text-center gap-1';
+
+        return (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed inset-0 z-[85] flex items-center justify-center p-6 pointer-events-none"
+          >
+            {isInteractive ? (
+              <button
+                type="button"
+                key={toast.id}
+                onClick={handleToastAction}
+                className={`${cardCls} pointer-events-auto cursor-pointer hover:brightness-110 transition-[filter]`}
+              >
+                {inner}
+              </button>
+            ) : (
+              <div key={toast.id} className={cardCls}>
+                {inner}
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

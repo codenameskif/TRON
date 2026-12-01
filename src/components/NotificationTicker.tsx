@@ -169,29 +169,7 @@ export const NotificationTicker: React.FC<NotificationTickerProps> = ({
   const primaryTitle = display.lines[0]?.t || '';
 
   useEffect(() => {
-    const glyphs = 'АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЭЮЯ0123456789';
-    let step = 0;
-    const total = Math.min(18, Math.max(8, primaryTitle.length));
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setScrambleText(primaryTitle);
-      return;
-    }
-    const id = setInterval(() => {
-      step++;
-      if (step >= total) {
-        clearInterval(id);
-        setScrambleText(primaryTitle);
-        return;
-      }
-      const reveal = Math.floor((primaryTitle.length * step) / total);
-      let out = '';
-      for (let i = 0; i < primaryTitle.length; i++) {
-        const c = primaryTitle[i];
-        out += i < reveal || /\s/.test(c) ? c : glyphs[Math.floor(Math.random() * glyphs.length)];
-      }
-      setScrambleText(out);
-    }, 28);
-    return () => clearInterval(id);
+    setScrambleText(primaryTitle);
   }, [primaryTitle]);
 
   const colorClass =

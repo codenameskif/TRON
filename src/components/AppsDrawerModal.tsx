@@ -48,7 +48,7 @@ export const AppsDrawerModal: React.FC<AppsDrawerModalProps> = ({
 
   return (
     <div
-      className="anim-backdrop fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 md:p-5"
+      className="anim-backdrop fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-2 md:p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -104,7 +104,7 @@ export const AppsDrawerModal: React.FC<AppsDrawerModalProps> = ({
                         }}
                         className="flex items-center gap-3 flex-1 min-w-0 text-left"
                       >
-                        <span className="w-11 h-11 rounded-xl bg-[var(--panel)] border border-[var(--bd)] grid place-items-center text-[var(--blue)] shrink-0">
+                        <span className="w-11 h-11 rounded-xl bg-[var(--panel)] grid place-items-center text-[var(--blue)] shrink-0">
                           {renderAppIcon(id, 'w-6 h-6')}
                         </span>
                         <div className="min-w-0 flex-1">
@@ -205,7 +205,7 @@ export const AppsDrawerModal: React.FC<AppsDrawerModalProps> = ({
                           }}
                           className="flex items-center gap-3 flex-1 min-w-0 text-left"
                         >
-                          <span className="w-11 h-11 rounded-xl bg-[var(--panel)] border border-[var(--bd)] grid place-items-center overflow-hidden shrink-0">
+                          <span className="w-11 h-11 rounded-xl bg-[var(--panel)] grid place-items-center overflow-hidden shrink-0">
                             {app.icon ? (
                               <img src={app.icon} alt="" className="w-9 h-9 object-contain" />
                             ) : (

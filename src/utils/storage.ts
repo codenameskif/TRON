@@ -4,7 +4,6 @@ import type {
   CustomPidDef,
   MapShortcut,
   MapShortcutIcon,
-  ObdChartPidKey,
   Prefs,
   RoadTripChecklistItem,
   RoadTripConfig,
@@ -184,27 +183,7 @@ export const WIDGET_CATALOG: Record<WidgetKind, { n: string; s: [string, string]
   },
   compass: { n: 'Компас', s: [['dial', 'Циферблат'], ['digit', 'Цифры']] },
   tpms: { n: 'TPMS', s: [['car', 'Схема авто'], ['list', 'Список']] },
-  oil: { n: 'График OBD-II', s: [['chart', 'График'], ['gauge', 'Шкала + график']] },
 };
-
-export const OBD_CHART_PID_KEYS: ObdChartPidKey[] = [
-  'oilp',
-  'tmp',
-  'rpm',
-  'volt',
-  'oil',
-  'load',
-  'map',
-  'spd',
-  'fuel',
-  'iat',
-];
-
-export function normalizeObdChartPid(raw?: unknown): ObdChartPidKey {
-  return typeof raw === 'string' && OBD_CHART_PID_KEYS.includes(raw as ObdChartPidKey)
-    ? (raw as ObdChartPidKey)
-    : 'oilp';
-}
 
 export const DEFAULT_CUSTOM_PID_PRESETS: Omit<CustomPidDef, 'id' | 'enabled'>[] = [
   { name: 'Температура АКПП (ATF)', header: '7E1', cmd: '221E1C', formula: 'A-40', unit: '°C', decimals: 0, max: 140 },
@@ -239,7 +218,7 @@ export function createDefaultTpmsConfig(): TpmsConfig {
   };
 }
 
-export const DOCK_DEFAULT: (AppId | null)[] = ['map', 'apps', 'tel', 'media', null];
+export const DOCK_DEFAULT: (AppId | null)[] = ['map', 'apps', 'tel', 'media', 'wx', null];
 
 export const DEFAULT_MAP_SHORTCUTS: MapShortcut[] = [
   { id: 'home', label: 'Домой', icon: 'home', lat: null, lng: null },
@@ -404,7 +383,6 @@ export function createDefaultPrefs(): Prefs {
     wa: null,
     wd: {
       w: 'speed',
-      chartPid: 'oilp',
       s: {
         speed: 'classic',
         rpm: 'neon',
@@ -415,7 +393,6 @@ export function createDefaultPrefs(): Prefs {
         music: 'cover',
         compass: 'dial',
         tpms: 'car',
-        oil: 'chart',
       },
     },
     wakeLock: true,
@@ -469,8 +446,7 @@ export function loadPrefs(): Prefs {
         history: Array.isArray(parsed.m?.history) ? parsed.m.history : [],
       },
       wd: {
-        w: WIDGET_CATALOG[parsed.wd?.w as WidgetKind] ? parsed.wd.w : def.wd.w,
-        chartPid: normalizeObdChartPid(parsed.wd?.chartPid),
+        w: Object.prototype.hasOwnProperty.call(WIDGET_CATALOG, parsed.wd?.w) ? parsed.wd.w : def.wd.w,
         s: { ...def.wd.s, ...(parsed.wd?.s || {}) },
       },
       customPids: Array.isArray(parsed.customPids) ? parsed.customPids : [],

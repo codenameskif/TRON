@@ -1,16 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
-  CarBattery,
   Check,
   Disc3,
   Droplets,
   ExternalLink,
   FileText,
-  Flame,
   FolderOpen,
   Fuel,
-  Gauge,
   LayoutGrid,
   Leaf,
   Maximize2,
@@ -24,15 +20,14 @@ import {
   SkipForward,
   SlidersHorizontal,
   Sparkles,
-  Thermometer,
   Wind,
 } from 'lucide-react';
 import { TPMS_WHEEL_KEYS, obdManager } from '../services/obdService';
 import { useSmoothAngle, useSmoothNumber } from '../hooks/useSmoothValue';
-import type { AudioTrack, ObdChartPidKey, ObdStateSnapshot, Prefs, TripState, WeatherData, WidgetKind } from '../types/launcher';
+import type { AudioTrack, ObdStateSnapshot, Prefs, TripState, WeatherData, WidgetKind } from '../types/launcher';
 import { resetEcoStats, updateAndGetEcoStats } from '../utils/ecoAnalyzer';
 import { convTemp, fmtDeg, fmtDuration, fmtHour, fmtTime, fmtTrackTime, fmtWind, tempUnitLabel } from '../utils/format';
-import { OBD_CHART_PID_KEYS, WIDGET_CATALOG, normalizeObdChartPid } from '../utils/storage';
+import { WIDGET_CATALOG } from '../utils/storage';
 import { getWeatherView, weatherCodeToInfo } from '../utils/weather';
 import { MusicVisualizer, type VisualizerVariant } from './MusicVisualizer';
 import { formatTpmsPressure, tpmsUnitText } from './TpmsModal';
@@ -66,7 +61,6 @@ interface WidgetPanelProps {
   expanded?: boolean;
   onToggleExpand?: () => void;
   onSelectWidget: (kind: WidgetKind, skin?: string) => void;
-  onSelectChartPid?: (pid: ObdChartPidKey) => void;
   onResetTrip: () => void;
   onOpenTpmsModal: () => void;
   onOpenWeather: () => void;
@@ -74,7 +68,7 @@ interface WidgetPanelProps {
   onOpenPdfReport?: () => void;
 }
 
-const WIDGET_ORDER: WidgetKind[] = ['speed', 'rpm', 'trip', 'car', 'eco', 'weather', 'music', 'compass', 'tpms', 'oil'];
+const WIDGET_ORDER: WidgetKind[] = ['speed', 'rpm', 'trip', 'car', 'eco', 'weather', 'music', 'compass', 'tpms'];
 const SMAX = 240;
 const SA0 = -225;
 const SSW = 270;
@@ -204,11 +198,8 @@ const FuelTankWave: React.FC<{ fuelPct: number | null }> = ({ fuelPct }) => {
         aria-label="Уровень топлива"
         className="wfuel absolute inset-0 w-full h-full block"
       >
-        <g className="wfb">
-          <g className="wfl" style={{ transform: `translateY(${offsetY}px)` }}>
-            <path className="wfw wfw-b" d="M0 0Q50 -9 100 0T200 0T300 0T400 0V260H0Z" fill="#f5a623" />
-            <path className="wfw" d="M0 0Q50 -9 100 0T200 0T300 0T400 0V260H0Z" fill="#f5a623" />
-          </g>
+        <g className="wfl" style={{ transform: `translateY(${offsetY}px)` }}>
+          <path d="M0 0Q50 -9 100 0T200 0V260H0Z" fill="#f5a623" />
         </g>
       </svg>
       <span
@@ -711,29 +702,6 @@ function renderPreviewSvg(key: string): React.ReactNode {
           </text>
         </svg>
       );
-    case 'oil.chart':
-      return (
-        <svg viewBox="0 0 120 80" className="w-full h-full" aria-hidden="true">
-          <line x1="12" y1="60" x2="108" y2="60" stroke="#ff5a5f" strokeOpacity="0.45" strokeDasharray="3 3" strokeWidth="1.2" />
-          <path d="M12 52 L32 42 L52 46 L72 28 L92 34 L108 24 V66 H12 Z" fill="#35d66b" fillOpacity="0.18" />
-          <path d="M12 52 L32 42 L52 46 L72 28 L92 34 L108 24" fill="none" stroke="#35d66b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <circle cx="108" cy="24" r="3" fill="#35d66b" />
-          <text x="14" y="22" fontSize="13" fontWeight="600" fill="var(--text)">
-            2.8 бар
-          </text>
-        </svg>
-      );
-    case 'oil.gauge':
-      return (
-        <svg viewBox="0 0 120 80" className="w-full h-full" aria-hidden="true">
-          <text x="14" y="24" fontSize="14" fontWeight="600" fill="var(--text)">
-            2.8 бар
-          </text>
-          <rect x="14" y="32" width="92" height="7" rx="3.5" fill="var(--track)" />
-          <rect x="14" y="32" width="46" height="7" rx="3.5" fill="#35d66b" />
-          <path d="M14 64 L36 56 L58 60 L82 48 L106 52" fill="none" stroke="#35d66b" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
     default:
       return null;
   }
@@ -786,7 +754,6 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
   expanded = false,
   onToggleExpand,
   onSelectWidget,
-  onSelectChartPid,
   onResetTrip,
   onOpenTpmsModal,
   onOpenWeather,
@@ -925,18 +892,6 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
   const stft = valOrNull('stft');
   const ltft = valOrNull('ltft');
   const tuLabel = tempUnitLabel(prefs.wu);
-
-  const chartPid: ObdChartPidKey = normalizeObdChartPid(prefs.wd.chartPid);
-  const rawChartPidVal = valOrNull(chartPid);
-  const chartIsTemp = chartPid === 'tmp' || chartPid === 'oil' || chartPid === 'iat';
-  const chartTargetDisplayVal =
-    rawChartPidVal !== null ? (chartIsTemp ? convTemp(rawChartPidVal, prefs.wu) : rawChartPidVal) : 0;
-
-  const smoothChartVal = useSmoothNumber(chartTargetDisplayVal, {
-    tauMs: 140,
-    epsilon: chartPid === 'oilp' || chartPid === 'volt' ? 0.01 : chartPid === 'rpm' ? 5 : 0.2,
-    enabled: kind === 'oil' && rawChartPidVal !== null,
-  });
 
   const renderHeader = (title: string, right?: React.ReactNode) => (
     <div className="flex items-center justify-between gap-2 shrink-0 min-h-[1.6rem]">
@@ -1935,14 +1890,13 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             onClick={onToggleExpand}
             aria-label={expanded ? 'Свернуть плеер' : 'Развернуть плеер на всю ширину'}
             title={expanded ? 'Свернуть плеер' : 'На всю ширину экрана'}
-            className={`flex items-center gap-2 px-3.5 h-9 rounded-xl border border-[var(--bd)]/50 text-xs md:text-sm font-medium shadow-sm transition-colors shrink-0 ${
+            className={`grid place-items-center w-9 h-9 rounded-xl border border-[var(--bd)]/50 shadow-sm transition-colors shrink-0 ${
               expanded
                 ? 'bg-[var(--blue)] text-[var(--onb)]'
                 : 'bg-[var(--panel2)] text-[var(--text)] hover:opacity-90'
             }`}
           >
             {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            <span>{expanded ? 'Свернуть' : 'На всю ширину'}</span>
           </button>
         )}
       </div>
@@ -1969,7 +1923,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
           />
         ) : (
           <span className="w-full h-full grid place-items-center text-white/65">
-            <Disc3 className={`${expanded ? 'w-16 h-16' : 'w-9 h-9'} ${music.playing ? 'anim-vinyl-spin' : ''}`} />
+            <Disc3 className={`${expanded ? 'w-16 h-16' : 'w-9 h-9'}`} />
           </span>
         )}
       </button>
@@ -2079,7 +2033,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
           {tr?.art && (
             <div
               aria-hidden="true"
-              className="absolute -inset-6 opacity-[0.14] blur-2xl scale-110 pointer-events-none bg-center bg-cover"
+              className="absolute -inset-6 opacity-[0.08] pointer-events-none bg-center bg-cover"
               style={{ backgroundImage: `url("${tr.art}")` }}
             />
           )}
@@ -2107,10 +2061,10 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   type="button"
                   onClick={onToggleExpand}
                   aria-label={expanded ? 'Свернуть плеер' : 'Развернуть плеер на всю ширину'}
-                  className="flex items-center gap-2 px-3.5 h-9 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs md:text-sm font-medium backdrop-blur-md transition shrink-0"
+                  title={expanded ? 'Свернуть плеер' : 'На всю ширину экрана'}
+                  className="grid place-items-center w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 text-white transition shrink-0"
                 >
                   {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-                  <span>{expanded ? 'Свернуть' : 'На всю ширину'}</span>
                 </button>
               )}
             </div>
@@ -2199,7 +2153,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
           {tr?.art && (
             <div
               aria-hidden="true"
-              className="absolute -inset-4 opacity-[0.12] blur-2xl scale-110 pointer-events-none bg-center bg-cover"
+              className="absolute -inset-4 opacity-[0.07] pointer-events-none bg-center bg-cover"
               style={{ backgroundImage: `url("${tr.art}")` }}
             />
           )}
@@ -2309,10 +2263,10 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   type="button"
                   onClick={onToggleExpand}
                   aria-label={expanded ? 'Свернуть плеер' : 'Развернуть плеер на всю ширину'}
-                  className="flex items-center gap-2 px-3.5 h-9 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs md:text-sm font-medium transition shrink-0"
+                  title={expanded ? 'Свернуть плеер' : 'На всю ширину экрана'}
+                  className="grid place-items-center w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 text-white transition shrink-0"
                 >
                   {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-                  <span>{expanded ? 'Свернуть' : 'На всю ширину'}</span>
                 </button>
               )}
             </div>
@@ -2447,9 +2401,8 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             type="button"
             onClick={handleArtworkClick}
             aria-label={isExternal ? 'Открыть приложение плеера' : 'Выбрать музыку'}
-            className={`${discSize} relative rounded-full shadow-xl grid place-items-center anim-vinyl-spin cursor-pointer hover:brightness-105 transition-[filter]`}
+            className={`${discSize} relative rounded-full shadow-xl grid place-items-center cursor-pointer hover:brightness-105 transition-[filter]`}
             style={{
-              animationPlayState: music.playing ? 'running' : 'paused',
               background:
                 'repeating-radial-gradient(circle, #141720 0px, #141720 2px, #1d212e 3px, #151822 5px)',
               boxShadow: 'inset 0 0 0 2px rgba(255,255,255,0.08), 0 10px 28px rgba(0,0,0,0.4)',
@@ -2659,14 +2612,14 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   type="button"
                   onClick={onToggleExpand}
                   aria-label={expanded ? 'Свернуть плеер' : 'Развернуть плеер на всю ширину'}
-                  className={`flex items-center gap-2 px-3.5 h-9 rounded-xl text-xs md:text-sm font-medium transition shrink-0 ${
+                  title={expanded ? 'Свернуть плеер' : 'На всю ширину экрана'}
+                  className={`grid place-items-center w-9 h-9 rounded-xl transition shrink-0 ${
                     theme.isLight
                       ? 'bg-black/8 hover:bg-black/14 text-[#111827]'
                       : 'bg-white/18 hover:bg-white/28 text-white'
                   }`}
                 >
                   {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-                  <span>{expanded ? 'Свернуть' : 'На всю ширину'}</span>
                 </button>
               )}
             </div>
@@ -2786,7 +2739,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
         {tr?.art && (
           <div
             aria-hidden="true"
-            className="absolute -inset-4 opacity-[0.13] blur-2xl scale-110 pointer-events-none bg-center bg-cover"
+            className="absolute -inset-4 opacity-[0.07] pointer-events-none bg-center bg-cover"
             style={{ backgroundImage: `url("${tr.art}")` }}
           />
         )}
@@ -3014,572 +2967,6 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
     );
   };
 
-  const renderOil = () => {
-    const liveRpm = valOrNull('rpm');
-    const isConnected = obd.tx || obd.demo;
-
-    interface ChartMeta {
-      title: string;
-      short: string;
-      unit: string;
-      decimals: number;
-      minY: number;
-      maxY: number;
-      ticks: number[];
-      safeRange?: [number, number];
-      warnLine?: number;
-      normHint: string;
-      icon: React.ReactNode;
-      emptyHint: string;
-      tickFmt?: (n: number) => string;
-      evalStatus: (v: number) => { text: string; cls: string; color: string };
-    }
-
-    const buildMeta = (): ChartMeta => {
-      switch (chartPid) {
-        case 'tmp': {
-          const minC = -10;
-          const maxC = 130;
-          const ticksC = [0, 40, 80, 120];
-          const toDisp = (c: number) => convTemp(c, prefs.wu);
-          return {
-            title: 'Температура ОЖ',
-            short: 'Т° ОЖ',
-            unit: tuLabel,
-            decimals: 0,
-            minY: toDisp(minC),
-            maxY: toDisp(maxC),
-            ticks: ticksC.map((t) => Math.round(toDisp(t))),
-            safeRange: [toDisp(75), toDisp(102)],
-            warnLine: toDisp(105),
-            normHint: `Норма ${Math.round(toDisp(82))}–${Math.round(toDisp(98))}${tuLabel}`,
-            icon: <Thermometer className="w-5 h-5" />,
-            emptyHint: 'ЭБУ не передаёт температуру ОЖ',
-            evalStatus: (v) =>
-              v > 105
-                ? { text: 'Перегрев', cls: 'bg-[rgba(255,90,95,0.18)] text-[#ff5a5f]', color: '#ff5a5f' }
-                : v < 60
-                ? { text: 'Прогрев', cls: 'bg-[rgba(74,168,255,0.18)] text-[#4aa8ff]', color: '#4aa8ff' }
-                : { text: 'Норма', cls: 'bg-[rgba(53,214,107,0.16)] text-[#35d66b]', color: '#35d66b' },
-          };
-        }
-        case 'rpm':
-          return {
-            title: 'Обороты двигателя',
-            short: 'Обороты',
-            unit: 'об/мин',
-            decimals: 0,
-            minY: 0,
-            maxY: 7000,
-            ticks: [0, 2000, 4000, 6000],
-            tickFmt: (n) => (n === 0 ? '0' : `${Math.round(n / 1000)}k`),
-            safeRange: [650, 4500],
-            warnLine: 6000,
-            normHint: 'ХХ 650–900 · Красная 6k',
-            icon: <Gauge className="w-5 h-5" />,
-            emptyHint: 'ЭБУ не передаёт обороты двигателя',
-            evalStatus: (v) =>
-              v >= 6000
-                ? { text: 'Красная зона', cls: 'bg-[rgba(255,90,95,0.18)] text-[#ff5a5f]', color: '#ff5a5f' }
-                : v < 350
-                ? { text: 'Двигатель выкл.', cls: 'bg-[rgba(245,166,35,0.16)] text-[#f5a623]', color: '#f5a623' }
-                : v > 4500
-                ? { text: 'Высокие', cls: 'bg-[rgba(245,166,35,0.16)] text-[#f5a623]', color: '#f5a623' }
-                : { text: 'Норма', cls: 'bg-[rgba(53,214,107,0.16)] text-[#35d66b]', color: '#35d66b' },
-          };
-        case 'volt':
-          return {
-            title: 'Напряжение бортсети',
-            short: 'Бортсеть',
-            unit: 'В',
-            decimals: 1,
-            minY: 9,
-            maxY: 16,
-            ticks: [10, 12, 14, 16],
-            safeRange: [12.6, 14.8],
-            warnLine: 11.8,
-            normHint: 'Норма 13.5–14.6 В',
-            icon: <CarBattery className="w-5 h-5" />,
-            emptyHint: 'Адаптер не передаёт напряжение АКБ',
-            evalStatus: (v) =>
-              v < 11.8
-                ? { text: 'Низкое', cls: 'bg-[rgba(255,90,95,0.18)] text-[#ff5a5f]', color: '#ff5a5f' }
-                : v > 15.0
-                ? { text: 'Перезаряд', cls: 'bg-[rgba(255,90,95,0.18)] text-[#ff5a5f]', color: '#ff5a5f' }
-                : v < 12.4
-                ? { text: 'Слабый заряд', cls: 'bg-[rgba(245,166,35,0.16)] text-[#f5a623]', color: '#f5a623' }
-                : { text: 'Норма', cls: 'bg-[rgba(53,214,107,0.16)] text-[#35d66b]', color: '#35d66b' },
-          };
-        case 'oil': {
-          const toDisp = (c: number) => convTemp(c, prefs.wu);
-          return {
-            title: 'Температура масла',
-            short: 'Т° масла',
-            unit: tuLabel,
-            decimals: 0,
-            minY: toDisp(0),
-            maxY: toDisp(150),
-            ticks: [0, 40, 80, 120].map((t) => Math.round(toDisp(t))),
-            safeRange: [toDisp(75), toDisp(115)],
-            warnLine: toDisp(125),
-            normHint: `Норма ${Math.round(toDisp(80))}–${Math.round(toDisp(110))}${tuLabel}`,
-            icon: <Flame className="w-5 h-5" />,
-            emptyHint: 'ЭБУ не передаёт температуру масла (PID 5C)',
-            evalStatus: (v) =>
-              v > 125
-                ? { text: 'Перегрев', cls: 'bg-[rgba(255,90,95,0.18)] text-[#ff5a5f]', color: '#ff5a5f' }
-                : v < 65
-                ? { text: 'Прогрев', cls: 'bg-[rgba(74,168,255,0.18)] text-[#4aa8ff]', color: '#4aa8ff' }
-                : { text: 'Норма', cls: 'bg-[rgba(53,214,107,0.16)] text-[#35d66b]', color: '#35d66b' },
-          };
-        }
-        case 'load':
-          return {
-            title: 'Нагрузка двигателя',
-            short: 'Нагрузка',
-            unit: '%',
-            decimals: 0,
-            minY: 0,
-            maxY: 100,
-            ticks: [0, 25, 50, 75, 100],
-            safeRange: [0, 80],
-            warnLine: 90,
-            normHint: 'Норма 15–75%',
-            icon: <Activity className="w-5 h-5" />,
-            emptyHint: 'ЭБУ не передаёт нагрузку двигателя',
-            evalStatus: (v) =>
-              v > 90
-                ? { text: 'Пиковая', cls: 'bg-[rgba(255,90,95,0.18)] text-[#ff5a5f]', color: '#ff5a5f' }
-                : v > 75
-                ? { text: 'Высокая', cls: 'bg-[rgba(245,166,35,0.16)] text-[#f5a623]', color: '#f5a623' }
-                : { text: 'Норма', cls: 'bg-[rgba(53,214,107,0.16)] text-[#35d66b]', color: '#35d66b' },
-          };
-        case 'map':
-          return {
-            title: 'Давление во впуске',
-            short: 'Впуск MAP',
-            unit: 'кПа',
-            decimals: 0,
-            minY: 0,
-            maxY: 250,
-            ticks: [0, 50, 100, 150, 200],
-            safeRange: [25, 110],
-            warnLine: 215,
-            normHint: 'ХХ 25–45 кПа · Буст >100',
-            icon: <Wind className="w-5 h-5" />,
-            emptyHint: 'ЭБУ не передаёт давление во впуске (MAP)',
-            evalStatus: (v) =>
-              v > 215
-                ? { text: 'Высокое', cls: 'bg-[rgba(245,166,35,0.16)] text-[#f5a623]', color: '#f5a623' }
-                : { text: 'Норма', cls: 'bg-[rgba(53,214,107,0.16)] text-[#35d66b]', color: '#35d66b' },
-          };
-        case 'spd':
-          return {
-            title: 'Скорость по ЭБУ',
-            short: 'Скорость',
-            unit: 'км/ч',
-            decimals: 0,
-            minY: 0,
-            maxY: 200,
-            ticks: [0, 50, 100, 150, 200],
-            safeRange: [0, 110],
-            warnLine: 130,
-            normHint: 'Город ≤60 · Трасса ≤110',
-            icon: <Navigation className="w-5 h-5" />,
-            emptyHint: 'ЭБУ не передаёт скорость (PID 0D)',
-            evalStatus: (v) =>
-              v > 130
-                ? { text: 'Высокая', cls: 'bg-[rgba(245,166,35,0.16)] text-[#f5a623]', color: '#f5a623' }
-                : v < 1
-                ? { text: 'Стоянка', cls: 'bg-[rgba(74,168,255,0.16)] text-[#4aa8ff]', color: '#4aa8ff' }
-                : { text: 'Движение', cls: 'bg-[rgba(53,214,107,0.16)] text-[#35d66b]', color: '#35d66b' },
-          };
-        case 'fuel':
-          return {
-            title: 'Топливо в баке',
-            short: 'Топливо',
-            unit: '%',
-            decimals: 0,
-            minY: 0,
-            maxY: 100,
-            ticks: [0, 25, 50, 75, 100],
-            safeRange: [20, 100],
-            warnLine: 15,
-            normHint: 'Резерв <15%',
-            icon: <Fuel className="w-5 h-5" />,
-            emptyHint: 'ЭБУ не передаёт уровень топлива (PID 2F)',
-            evalStatus: (v) =>
-              v < 15
-                ? { text: 'Мало топлива', cls: 'bg-[rgba(255,90,95,0.18)] text-[#ff5a5f]', color: '#ff5a5f' }
-                : v < 25
-                ? { text: 'Низкий', cls: 'bg-[rgba(245,166,35,0.16)] text-[#f5a623]', color: '#f5a623' }
-                : { text: 'Норма', cls: 'bg-[rgba(53,214,107,0.16)] text-[#35d66b]', color: '#35d66b' },
-          };
-        case 'iat': {
-          const toDisp = (c: number) => convTemp(c, prefs.wu);
-          return {
-            title: 'Воздух на впуске',
-            short: 'Т° впуска',
-            unit: tuLabel,
-            decimals: 0,
-            minY: toDisp(-20),
-            maxY: toDisp(80),
-            ticks: [-20, 0, 25, 50, 75].map((t) => Math.round(toDisp(t))),
-            safeRange: [toDisp(-5), toDisp(45)],
-            warnLine: toDisp(55),
-            normHint: `Норма ${Math.round(toDisp(0))}–${Math.round(toDisp(45))}${tuLabel}`,
-            icon: <Wind className="w-5 h-5" />,
-            emptyHint: 'ЭБУ не передаёт температуру впуска (PID 0F)',
-            evalStatus: (v) =>
-              v > 55
-                ? { text: 'Горячий воздух', cls: 'bg-[rgba(245,166,35,0.16)] text-[#f5a623]', color: '#f5a623' }
-                : { text: 'Норма', cls: 'bg-[rgba(53,214,107,0.16)] text-[#35d66b]', color: '#35d66b' },
-          };
-        }
-        case 'oilp':
-        default:
-          return {
-            title: 'Давление масла',
-            short: 'Масло (бар)',
-            unit: 'бар',
-            decimals: 2,
-            minY: 0,
-            maxY: 6.0,
-            ticks: [0, 2, 4, 6],
-            safeRange: [1.0, 5.0],
-            warnLine: 0.8,
-            normHint: 'Норма 1.5–4.5 бар',
-            icon: <Droplets className="w-5 h-5" />,
-            emptyHint: 'ЭБУ не передаёт давление масла · добавьте PID в Телеметрии',
-            evalStatus: (v) => {
-              const stopped = liveRpm !== null && liveRpm < 300 && v < 0.35;
-              if (stopped) {
-                return { text: 'Двигатель выкл.', cls: 'bg-[rgba(245,166,35,0.16)] text-[#f5a623]', color: '#f5a623' };
-              }
-              if (v < 0.85) {
-                return { text: 'Низкое', cls: 'bg-[rgba(255,90,95,0.18)] text-[#ff5a5f]', color: '#ff5a5f' };
-              }
-              if (v > 5.8) {
-                return { text: 'Высокое', cls: 'bg-[rgba(245,166,35,0.16)] text-[#f5a623]', color: '#f5a623' };
-              }
-              return { text: 'Норма', cls: 'bg-[rgba(53,214,107,0.16)] text-[#35d66b]', color: '#35d66b' };
-            },
-          };
-      }
-    };
-
-    const meta = buildMeta();
-    const rawSeries = (obd.h[chartPid] || []).filter((x) => Number.isFinite(x));
-    const displaySeries = chartIsTemp ? rawSeries.map((v) => convTemp(v, prefs.wu)) : rawSeries;
-    const hasData = rawChartPidVal !== null;
-    const evalRes = hasData ? meta.evalStatus(rawChartPidVal) : null;
-    const strokeColor = evalRes?.color || 'var(--blue)';
-    const statusBadge = !isConnected
-      ? { text: 'Нет OBD', cls: 'bg-[var(--panel2)] text-[var(--muted)]' }
-      : !hasData
-      ? { text: 'Ожидание PID', cls: 'bg-[var(--panel2)] text-[var(--muted)]' }
-      : { text: evalRes!.text, cls: evalRes!.cls };
-
-    const mmRaw = obd.mm[chartPid];
-    const fmtMetric = (v: number) =>
-      meta.decimals === 0 ? Math.round(v).toLocaleString('ru-RU') : v.toFixed(meta.decimals);
-
-    const minDisp = mmRaw ? fmtMetric(chartIsTemp ? convTemp(mmRaw.min, prefs.wu) : mmRaw.min) : '—';
-    const maxDisp = mmRaw ? fmtMetric(chartIsTemp ? convTemp(mmRaw.max, prefs.wu) : mmRaw.max) : '—';
-    const avgRaw =
-      displaySeries.length > 0 ? displaySeries.reduce((acc, v) => acc + v, 0) / displaySeries.length : null;
-    const avgDisp = avgRaw !== null ? fmtMetric(avgRaw) : '—';
-    const displayValue = hasData ? fmtMetric(smoothChartVal) : '—';
-    const oilTempStr = chartPid === 'oilp' && oilC !== null ? `${Math.round(convTemp(oilC, prefs.wu))} ${tuLabel}` : null;
-
-    // Chart geometry
-    const W = 320;
-    const H = 128;
-    const padL = 28;
-    const padR = 8;
-    const padT = 10;
-    const padB = 14;
-    const plotW = W - padL - padR;
-    const plotH = H - padT - padB;
-
-    const minY = displaySeries.length ? Math.min(meta.minY, Math.floor(Math.min(...displaySeries))) : meta.minY;
-    const maxY =
-      chartPid === 'oilp'
-        ? Math.max(6.0, displaySeries.length ? Math.ceil(Math.max(...displaySeries, 5.5) * 2) / 2 : 6.0)
-        : chartPid === 'rpm'
-        ? Math.max(7000, displaySeries.length ? Math.ceil(Math.max(...displaySeries, 6500) / 1000) * 1000 : 7000)
-        : displaySeries.length
-        ? Math.max(meta.maxY, Math.ceil(Math.max(...displaySeries)))
-        : meta.maxY;
-    const ySpan = Math.max(0.001, maxY - minY);
-    const yAt = (v: number) => padT + plotH - Math.max(0, Math.min(1, (v - minY) / ySpan)) * plotH;
-
-    const pts = displaySeries.map((v, i) => ({
-      x: displaySeries.length > 1 ? padL + (i / (displaySeries.length - 1)) * plotW : padL + plotW,
-      y: yAt(v),
-    }));
-
-    let linePath = '';
-    if (pts.length >= 2) {
-      linePath = `M${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
-      for (let i = 1; i < pts.length; i++) {
-        const p0 = pts[i - 1];
-        const p1 = pts[i];
-        const cx = ((p0.x + p1.x) / 2).toFixed(1);
-        linePath += ` C${cx} ${p0.y.toFixed(1)}, ${cx} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
-      }
-    }
-    const areaPath =
-      pts.length >= 2
-        ? `${linePath} L${pts[pts.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L${pts[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
-        : '';
-    const lastPt = pts[pts.length - 1];
-    const safeTopY = meta.safeRange ? yAt(meta.safeRange[1]) : null;
-    const safeBotY = meta.safeRange ? yAt(meta.safeRange[0]) : null;
-    const warnY = meta.warnLine !== undefined ? yAt(meta.warnLine) : null;
-    const gridTicks = meta.ticks.filter((t) => t >= minY - 0.1 && t <= maxY + 0.1);
-    const gradId = `obd-chart-grad-${chartPid}`;
-
-    const chartBox = (
-      <div className="relative flex-1 min-h-[60px] min-w-0 rounded-2xl bg-[var(--panel2)] px-2.5 py-1.5 flex flex-col overflow-hidden">
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full h-full block" role="img" aria-label={`График: ${meta.title}`}>
-          <defs>
-            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={strokeColor} stopOpacity="0.34" />
-              <stop offset="100%" stopColor={strokeColor} stopOpacity="0.02" />
-            </linearGradient>
-          </defs>
-
-          {safeTopY !== null && safeBotY !== null && (
-            <rect
-              x={padL}
-              y={Math.min(safeTopY, safeBotY)}
-              width={plotW}
-              height={Math.max(0, Math.abs(safeBotY - safeTopY))}
-              fill="#35d66b"
-              fillOpacity="0.06"
-            />
-          )}
-
-          {gridTicks.map((tick) => {
-            const gy = yAt(tick);
-            const label = meta.tickFmt ? meta.tickFmt(tick) : String(tick);
-            return (
-              <g key={tick}>
-                <line
-                  x1={padL}
-                  y1={gy}
-                  x2={W - padR}
-                  y2={gy}
-                  stroke="var(--bd)"
-                  strokeWidth="1"
-                  strokeOpacity="0.55"
-                />
-                <text x={padL - 4} y={gy + 3} textAnchor="end" fontSize="9" fill="var(--muted)" className="tabular-nums">
-                  {label}
-                </text>
-              </g>
-            );
-          })}
-
-          {warnY !== null && (
-            <line
-              x1={padL}
-              y1={warnY}
-              x2={W - padR}
-              y2={warnY}
-              stroke="#ff5a5f"
-              strokeOpacity="0.5"
-              strokeWidth="1.2"
-              strokeDasharray="4 3"
-            />
-          )}
-
-          {areaPath && <path d={areaPath} fill={`url(#${gradId})`} />}
-          {linePath && (
-            <path
-              d={linePath}
-              fill="none"
-              stroke={strokeColor}
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          )}
-          {lastPt && (
-            <>
-              <circle cx={lastPt.x} cy={lastPt.y} r="6.5" fill={strokeColor} fillOpacity="0.26" />
-              <circle cx={lastPt.x} cy={lastPt.y} r="3.2" fill={strokeColor} />
-            </>
-          )}
-        </svg>
-
-        {pts.length < 2 && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center bg-[var(--panel2)]/65 backdrop-blur-[1px]">
-            <span className="text-xs text-[var(--muted)]">
-              {!isConnected
-                ? 'Подключите OBD-II для отображения графика'
-                : hasData
-                ? 'Накопление точек для графика…'
-                : meta.emptyHint}
-            </span>
-            <button
-              type="button"
-              onClick={onOpenTelemetry}
-              className="px-3 py-1.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium hover:brightness-110 transition"
-            >
-              {!isConnected ? 'Подключить OBD-II' : 'Открыть Телеметрию'}
-            </button>
-          </div>
-        )}
-      </div>
-    );
-
-    const gaugePct = hasData ? Math.max(0, Math.min(100, ((smoothChartVal - minY) / ySpan) * 100)) : 0;
-
-    const PARAM_TABS: { id: ObdChartPidKey; label: string }[] = [
-      { id: 'oilp', label: 'Масло' },
-      { id: 'tmp', label: 'Т° ОЖ' },
-      { id: 'rpm', label: 'Обороты' },
-      { id: 'volt', label: 'Бортсеть' },
-      { id: 'oil', label: 'Т° масла' },
-      { id: 'load', label: 'Нагрузка' },
-      { id: 'map', label: 'Впуск' },
-      { id: 'spd', label: 'Скорость' },
-      { id: 'fuel', label: 'Топливо' },
-      { id: 'iat', label: 'Воздух' },
-    ];
-
-    const secondaryContext =
-      chartPid === 'rpm' || chartPid === 'spd'
-        ? liveRpm !== null && chartPid !== 'rpm'
-          ? `${Math.round(liveRpm).toLocaleString('ru-RU')} об/мин`
-          : `${displaySeries.length}/60 точек`
-        : liveRpm !== null
-        ? `${Math.round(liveRpm).toLocaleString('ru-RU')} об/мин`
-        : `${displaySeries.length}/60 точек`;
-
-    return (
-      <div className="flex-1 min-h-0 min-w-0 flex flex-col gap-1.5">
-        {renderHeader(
-          meta.title,
-          <span key={statusBadge.text} className={`anim-data-fade text-xs font-semibold px-2.5 py-0.5 rounded-md ${statusBadge.cls}`}>
-            {statusBadge.text}
-          </span>
-        )}
-
-        {/* Two-column body: Left vertical parameter list + Right reading & chart */}
-        <div className="flex-1 min-h-0 min-w-0 flex gap-2">
-          {/* Left vertical OBD-II parameter selector */}
-          <div
-            className="w-[4.65rem] sm:w-[4.85rem] shrink-0 min-h-0 overflow-y-auto no-scrollbar flex flex-col gap-1.5"
-            role="tablist"
-            aria-orientation="vertical"
-            aria-label="Параметр OBD-II"
-          >
-            {PARAM_TABS.filter((tab) => OBD_CHART_PID_KEYS.includes(tab.id)).map((tab) => {
-              const active = tab.id === chartPid;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => onSelectChartPid?.(tab.id)}
-                  className={`w-full min-h-[2.35rem] px-2 py-2.5 rounded-xl text-[0.6875rem] sm:text-[0.72rem] font-medium text-left flex items-center shrink-0 transition-colors ${
-                    active
-                      ? 'bg-[var(--blue)] text-[var(--onb)]'
-                      : 'bg-[var(--panel2)] text-[var(--muted)] hover:text-[var(--text)]'
-                  }`}
-                >
-                  <span className="truncate">{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Right column: Hero reading, optional gauge bar, chart & stats */}
-          <div key={chartPid} className="anim-data-fade flex-1 min-w-0 min-h-0 flex flex-col gap-1.5">
-            {/* Hero reading row */}
-            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl bg-[var(--panel2)] shrink-0 min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className="grid place-items-center w-8 h-8 rounded-xl shrink-0"
-                  style={{ backgroundColor: 'var(--track)', color: strokeColor }}
-                >
-                  {meta.icon}
-                </span>
-                <div className="flex items-baseline gap-1.5 min-w-0">
-                  <b
-                    className="text-2xl sm:text-3xl font-semibold tabular-nums leading-none"
-                    style={{ color: hasData ? undefined : 'var(--muted)' }}
-                  >
-                    {displayValue}
-                  </b>
-                  <span className="text-xs sm:text-sm text-[var(--muted)] font-medium truncate">{meta.unit}</span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={onOpenTelemetry}
-                className="text-right shrink-0 hover:opacity-80 transition"
-                title="Открыть полную телеметрию OBD-II"
-              >
-                <span className="block text-[0.65rem] text-[var(--muted)]">
-                  {obd.demo ? 'Демо OBD-II' : isConnected ? 'OBD-II live' : 'Нет связи'}
-                </span>
-                <b className="text-xs font-medium text-[var(--text)] tabular-nums">{secondaryContext}</b>
-              </button>
-            </div>
-
-            {/* Optional horizontal gauge bar for 'gauge' skin */}
-            {skin === 'gauge' && (
-              <div className="px-3 py-1.5 rounded-xl bg-[var(--panel2)] space-y-1 shrink-0">
-                <div className="relative h-2 rounded-full bg-[var(--track)] overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-[width] duration-150"
-                    style={{ width: `${gaugePct.toFixed(1)}%`, backgroundColor: strokeColor }}
-                  />
-                </div>
-                <div className="flex justify-between text-[0.625rem] text-[var(--muted)] tabular-nums">
-                  <span>{`${Math.round(minY)} ${meta.unit}`}</span>
-                  <span>{meta.normHint}</span>
-                  <span>{`${Math.round(maxY)} ${meta.unit}`}</span>
-                </div>
-              </div>
-            )}
-
-            {/* Real-time chart */}
-            {chartBox}
-
-            {/* Bottom stats strip */}
-            <div className="grid grid-cols-3 gap-1.5 shrink-0">
-              <div className="px-2.5 py-1 rounded-xl bg-[var(--panel2)] min-w-0">
-                <small className="block text-[0.65rem] text-[var(--muted)] truncate">Минимум</small>
-                <b className="text-xs sm:text-sm font-medium tabular-nums truncate block">
-                  {minDisp !== '—' ? `${minDisp} ${meta.unit}` : '—'}
-                </b>
-              </div>
-              <div className="px-2.5 py-1 rounded-xl bg-[var(--panel2)] min-w-0">
-                <small className="block text-[0.65rem] text-[var(--muted)] truncate">Максимум</small>
-                <b className="text-xs sm:text-sm font-medium tabular-nums truncate block">
-                  {maxDisp !== '—' ? `${maxDisp} ${meta.unit}` : '—'}
-                </b>
-              </div>
-              <div className="px-2.5 py-1 rounded-xl bg-[var(--panel2)] min-w-0">
-                <small className="block text-[0.65rem] text-[var(--muted)] truncate">{oilTempStr ? 'Т° масла' : 'Среднее'}</small>
-                <b className="text-xs sm:text-sm font-medium tabular-nums truncate block">
-                  {oilTempStr || (avgDisp !== '—' ? `${avgDisp} ${meta.unit}` : `${displaySeries.length} / 60`)}
-                </b>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
   const openPicker = (mode: 'widget' | 'skin') => {
     setMenuOpen(false);
     setPendingSelection(mode === 'skin' ? skin : kind);
@@ -3623,7 +3010,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
             <div
               role="menu"
-              className="anim-popover absolute top-9 left-1/2 -translate-x-1/2 z-40 min-w-[235px] p-1.5 rounded-2xl bg-[var(--pbg)] border border-[var(--bd)] shadow-2xl backdrop-blur-xl flex flex-col"
+              className="anim-popover absolute top-9 left-1/2 -translate-x-1/2 z-40 min-w-[235px] p-1.5 rounded-2xl bg-[var(--pbg)] border border-[var(--bd)] shadow-2xl flex flex-col"
             >
               <button
                 role="menuitem"
@@ -3655,13 +3042,12 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
           {kind === 'music' && renderMusic()}
           {kind === 'compass' && renderCompass()}
           {kind === 'tpms' && renderTpms()}
-          {kind === 'oil' && renderOil()}
         </div>
       </section>
 
       {pickerMode && (
         <div
-          className="anim-backdrop fixed inset-0 z-50 bg-black/55 backdrop-blur-sm grid place-items-center p-2.5 sm:p-4"
+          className="anim-backdrop fixed inset-0 z-50 bg-black/70 grid place-items-center p-2.5 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPickerMode(null);
           }}
@@ -3688,7 +3074,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar">
               <div
                 className={`grid gap-2 sm:gap-2.5 ${
-                  pickerMode === 'widget' ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-3'
+                  pickerMode === 'widget' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-3'
                 }`}
               >
                 {pickerMode === 'skin'

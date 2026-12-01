@@ -27,7 +27,7 @@ html.vt *, html.vt *::before, html.vt *::after { transition: none !important; }
   --ico2: #c4c9d8;
   --ico: #8a8fa3;
   --dim: #5a5f75;
-  --pbg: #2b2e3bf2;
+  --pbg: #2b2e3bf7;
   --pbd: #383c4c;
   --psep: #454a5e;
   --pgt: #454a5e;
@@ -38,9 +38,9 @@ html.vt *, html.vt *::before, html.vt *::after { transition: none !important; }
   --seg-track: #13161f;
   --seg-thumb: #242836;
   --seg-border: rgba(255, 255, 255, 0.07);
-  --navbg: #262935ee;
-  --float: #262935dd;
-  --fl2: #2f323fee;
+  --navbg: #262935f5;
+  --float: #262935eb;
+  --fl2: #2f323ff2;
   --car1: #3a4258;
   --car2: #5b6b8f;
   --car3: #171a24;
@@ -70,7 +70,7 @@ html[data-theme="light"] {
   --ico2: #3b4056;
   --ico: #7c8298;
   --dim: #a3a8ba;
-  --pbg: #fffffff2;
+  --pbg: #fffffff7;
   --pbd: #dde1ec;
   --psep: #dde1ec;
   --pgt: #d3d8e4;
@@ -81,9 +81,9 @@ html[data-theme="light"] {
   --seg-track: #dfe3ee;
   --seg-thumb: #ffffff;
   --seg-border: rgba(27, 30, 43, 0.08);
-  --navbg: #ffffffee;
-  --float: #ffffffdd;
-  --fl2: #ffffffee;
+  --navbg: #fffffff5;
+  --float: #ffffffeb;
+  --fl2: #fffffff2;
   --car1: #c9d6ea;
   --car2: #8fa8cc;
   --car3: #8ea0ba;
@@ -131,8 +131,11 @@ body {
     padding-right: 0.875rem;
   }
   .cockpit-grid {
-    grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 44fr) minmax(0, 56fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .cockpit-dock {
+    order: 0;
   }
   .cockpit-panel-widget,
   .cockpit-panel-map {
@@ -201,34 +204,14 @@ select:focus-visible {
 }
 
 .hud-toast {
-  background: rgba(15, 18, 26, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 18, 26, 0.93);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: #ffffff;
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
 }
 
-/* Fuel wave animation */
-@keyframes wfw {
-  to { transform: translateX(-200px); }
-}
-@keyframes wfb {
-  from { transform: rotate(-1.6deg); }
-  to { transform: rotate(1.6deg); }
-}
+/* Fuel level transition (no infinite wave loop) */
 .wfl {
-  transition: transform 1.2s cubic-bezier(0.3, 0.9, 0.4, 1);
-}
-.wfw {
-  animation: wfw 5s linear infinite;
-}
-.wfw-b {
-  animation: wfw 8s linear infinite reverse;
-  opacity: 0.45;
-}
-.wfb {
-  animation: wfb 4s ease-in-out infinite alternate;
-  transform-origin: 100px 50px;
+  transition: transform 0.65s cubic-bezier(0.3, 0.9, 0.4, 1);
 }
 
 /* Warmup shine */
@@ -243,14 +226,6 @@ select:focus-visible {
   width: 45%;
   background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.4), transparent);
   animation: wrmShine 1.1s ease-out 0.15s 1 both;
-}
-
-/* Driving mode breathing */
-@keyframes drvb {
-  50% { opacity: 0.65; }
-}
-.drv-edge {
-  animation: drvb 5s ease-in-out infinite;
 }
 
 /* UI entrance animations (modals, popovers, navigation elements) */
@@ -381,62 +356,6 @@ select:focus-visible {
   animation: animValueSwap 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes wxSunPulse {
-  0%, 100% { transform: rotate(0deg) scale(1); }
-  50% { transform: rotate(10deg) scale(1.04); }
-}
-
-@keyframes wxFloat {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, -1.8px, 0); }
-}
-
-@keyframes wxRain {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, 1.5px, 0); }
-}
-
-@keyframes wxStorm {
-  0%, 86%, 100% { opacity: 1; transform: scale(1); }
-  90% { opacity: 0.65; transform: scale(1.04); }
-  94% { opacity: 1; transform: scale(1); }
-}
-
-@keyframes wxWind {
-  0%, 100% { transform: translate3d(-1px, 0, 0); }
-  50% { transform: translate3d(2px, 0, 0); }
-}
-
-.anim-wx-sun {
-  animation: wxSunPulse 7s ease-in-out infinite;
-}
-
-.anim-wx-float {
-  animation: wxFloat 5.5s ease-in-out infinite;
-}
-
-.anim-wx-rain {
-  animation: wxRain 3.2s ease-in-out infinite;
-}
-
-.anim-wx-storm {
-  animation: wxStorm 4.5s ease-in-out infinite;
-}
-
-.anim-wx-wind {
-  animation: wxWind 3.4s ease-in-out infinite;
-}
-
-@keyframes vinylSpin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-.anim-vinyl-spin {
-  animation: vinylSpin 11s linear infinite;
-  will-change: transform;
-}
-
 .anim-delay-1 {
   animation-delay: 45ms;
 }
@@ -450,10 +369,6 @@ select:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wfw,
-  .wfw-b,
-  .wfb,
-  .drv-edge,
   .wrm-shine::after,
   .anim-backdrop,
   .anim-modal,
@@ -464,13 +379,7 @@ select:focus-visible {
   .anim-digit-tick,
   .anim-value-swap,
   .anim-widget-enter,
-  .anim-data-fade,
-  .anim-wx-sun,
-  .anim-wx-float,
-  .anim-wx-rain,
-  .anim-wx-storm,
-  .anim-wx-wind,
-  .anim-vinyl-spin {
+  .anim-data-fade {
     animation: none !important;
   }
 }
@@ -507,43 +416,8 @@ select:focus-visible {
   filter: hue-rotate(-10deg) saturate(0.88) brightness(0.92) contrast(1.06);
 }
 
-/* Pause infinite decorative animations when a fullscreen modal is open */
-html[data-modal-open="true"] .wfw,
-html[data-modal-open="true"] .wfw-b,
-html[data-modal-open="true"] .wfb,
-html[data-modal-open="true"] .drv-edge,
-html[data-modal-open="true"] .anim-wx-sun,
-html[data-modal-open="true"] .anim-wx-float,
-html[data-modal-open="true"] .anim-wx-rain,
-html[data-modal-open="true"] .anim-wx-storm,
-html[data-modal-open="true"] .anim-wx-wind,
-html[data-modal-open="true"] .anim-vinyl-spin {
-  animation-play-state: paused !important;
-}
-
-/* On mobile/headunit GPUs, eliminate backdrop-blur framebuffer readbacks over WebGL and skip compositing hidden dashboard behind modals */
+/* On mobile/headunit GPUs, skip compositing hidden dashboard behind modals */
 @media (pointer: coarse) {
-  :root {
-    --pbg: #2b2e3bfa;
-    --navbg: #262935fa;
-    --float: #262935f5;
-    --fl2: #2f323ff7;
-  }
-  html[data-theme="light"] {
-    --pbg: #fffffffa;
-    --navbg: #fffffffa;
-    --float: #fffffff5;
-    --fl2: #fffffff7;
-  }
-  .hud-toast,
-  .anim-backdrop,
-  [class*="backdrop-blur"] {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-  .hud-toast {
-    background: rgba(15, 18, 26, 0.94);
-  }
   .anim-backdrop {
     background-color: rgba(10, 12, 18, 0.84) !important;
     animation-duration: 90ms !important;
@@ -557,7 +431,7 @@ html[data-modal-open="true"] .anim-vinyl-spin {
   }
 }
 
-/* Performance mode: "Выкл" removes blur, glow, shadows, and decorative animations */
+/* Performance mode: "Выкл" removes glow, shadows, and transition/entrance animations */
 html[data-effects="off"] *,
 html[data-effects="off"] *::before,
 html[data-effects="off"] *::after {
@@ -565,27 +439,9 @@ html[data-effects="off"] *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0ms !important;
 }
-html[data-effects="off"] .hud-toast,
-html[data-effects="off"] [class*="backdrop-blur"] {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-html[data-effects="off"] .hud-toast {
-  background: rgba(15, 18, 26, 0.94);
-}
 html[data-effects="off"] [class*="shadow-"] {
   box-shadow: none !important;
 }
-html[data-effects="off"] .wfw,
-html[data-effects="off"] .wfw-b,
-html[data-effects="off"] .wfb,
-html[data-effects="off"] .drv-edge,
-html[data-effects="off"] .wrm-shine::after,
-html[data-effects="off"] .anim-wx-sun,
-html[data-effects="off"] .anim-wx-float,
-html[data-effects="off"] .anim-wx-rain,
-html[data-effects="off"] .anim-wx-storm,
-html[data-effects="off"] .anim-wx-wind,
-html[data-effects="off"] .anim-vinyl-spin {
+html[data-effects="off"] .wrm-shine::after {
   animation: none !important;
 }

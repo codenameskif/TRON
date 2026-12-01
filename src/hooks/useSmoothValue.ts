@@ -54,7 +54,7 @@ export function useSmoothNumber(target: number, options: SmoothOptions = {}): nu
 
     if (rafRef.current !== null) return;
 
-    const minEmitMs = isCoarsePointer() ? 32 : 0;
+    const minEmitMs = isCoarsePointer() ? 45 : 33;
 
     const step = (ts: number) => {
       const prevTs = lastTsRef.current ?? ts;
@@ -74,7 +74,7 @@ export function useSmoothNumber(target: number, options: SmoothOptions = {}): nu
       const alpha = 1 - Math.exp(-dt / Math.max(16, tauMs));
       const next = currentRef.current + diff * alpha;
       currentRef.current = next;
-      if (minEmitMs === 0 || ts - lastEmitTsRef.current >= minEmitMs) {
+      if (ts - lastEmitTsRef.current >= minEmitMs) {
         lastEmitTsRef.current = ts;
         setValue(next);
       }
@@ -145,7 +145,7 @@ export function useSmoothAngle(targetDeg: number | null, options: SmoothOptions 
 
     if (rafRef.current !== null) return;
 
-    const minEmitMs = isCoarsePointer() ? 32 : 0;
+    const minEmitMs = isCoarsePointer() ? 45 : 33;
 
     const step = (ts: number) => {
       const prevTs = lastTsRef.current ?? ts;
@@ -165,7 +165,7 @@ export function useSmoothAngle(targetDeg: number | null, options: SmoothOptions 
       const alpha = 1 - Math.exp(-dt / Math.max(16, tauMs));
       const next = currentRef.current + diff * alpha;
       currentRef.current = next;
-      if (minEmitMs === 0 || ts - lastEmitTsRef.current >= minEmitMs) {
+      if (ts - lastEmitTsRef.current >= minEmitMs) {
         lastEmitTsRef.current = ts;
         setUnwrapped(next);
       }

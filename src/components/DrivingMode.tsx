@@ -115,7 +115,6 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
           fill="none"
           stroke={edgeColor}
           strokeWidth="1.5"
-          className="drv-edge"
         />
         <path
           d="M-40 240 C 260 120, 480 280, 820 140 S 1120 220, 1280 120"
@@ -129,16 +128,14 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
           fill="none"
           stroke={edgeColor}
           strokeWidth="4"
-          className="drv-edge"
-          style={{ filter: `drop-shadow(0 0 14px ${edgeColor})` }}
+          opacity="0.7"
         />
         <path
           d="M 1160 -20 Q 1080 360, 1160 740"
           fill="none"
           stroke={edgeColor}
           strokeWidth="4"
-          className="drv-edge"
-          style={{ filter: `drop-shadow(0 0 14px ${edgeColor})` }}
+          opacity="0.7"
         />
       </svg>
 
@@ -258,7 +255,7 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
 
       {/* Bottom Minimalist Driving Dock: Transport Controls Only + Map & Phone */}
       <div className="relative z-10 flex justify-center shrink-0">
-        <div className="w-full max-w-2xl rounded-[1.85rem] bg-white/[0.08] backdrop-blur-2xl border border-white/12 shadow-[0_14px_44px_rgba(0,0,0,0.6)] p-2.5 sm:p-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3.5">
+        <div className="w-full max-w-2xl rounded-[1.85rem] bg-[#141720]/95 border border-white/12 shadow-[0_14px_44px_rgba(0,0,0,0.6)] p-2.5 sm:p-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3.5">
           {/* Audio Transport Controls Only (no distracting text/seekbar) */}
           <div className="flex items-center justify-center gap-2 sm:gap-2.5 flex-1 sm:flex-none">
             <button

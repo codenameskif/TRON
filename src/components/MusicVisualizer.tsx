@@ -140,13 +140,19 @@ export const MusicVisualizer: React.FC<MusicVisualizerProps> = ({
     if (!ctx) return;
 
     const fftBuf = new Uint8Array(new ArrayBuffer(64));
-    const levels = new Float32Array(count).fill(0.08);
-    const peaks = new Float32Array(count).fill(0.08);
-    const echoLevels = new Float32Array(count).fill(0.12);
+    const levels = new Float32Array(count);
+    const peaks = new Float32Array(count);
+    const echoLevels = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const restWave = 0.05 + 0.025 * Math.sin(i * 0.68);
+      levels[i] = restWave;
+      peaks[i] = restWave;
+      echoLevels[i] = restWave;
+    }
 
     const isCoarsePointer =
       typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-    const targetFrameMs = isCoarsePointer ? 33 : 0;
+    const targetFrameMs = isCoarsePointer ? 42 : 33;
 
     let width = 0;
     let height = 0;
@@ -346,8 +352,9 @@ export const MusicVisualizer: React.FC<MusicVisualizerProps> = ({
         ctx.fill();
         ctx.restore();
 
-        // Vertical light rays & crest sparks on high peaks
+        // Vertical light rays & crest sparks on high peaks (no per-ray gradient allocation)
         if (isPlaying) {
+          ctx.lineWidth = 1.2;
           for (let i = 2; i < count - 2; i += 2) {
             const amp = levels[i];
             if (amp < 0.42) continue;
@@ -355,11 +362,7 @@ export const MusicVisualizer: React.FC<MusicVisualizerProps> = ({
             const rayH = Math.min(pt.y - 4, 18 + amp * 34);
             if (rayH <= 4) continue;
             const hue = bandHue(i);
-            const rayGrad = ctx.createLinearGradient(0, pt.y, 0, pt.y - rayH);
-            rayGrad.addColorStop(0, `hsla(${hue}, 95%, 72%, 0.55)`);
-            rayGrad.addColorStop(1, 'transparent');
-            ctx.strokeStyle = rayGrad;
-            ctx.lineWidth = 1.2;
+            ctx.strokeStyle = `hsla(${hue}, 95%, 72%, 0.36)`;
             ctx.beginPath();
             ctx.moveTo(pt.x, pt.y);
             ctx.lineTo(pt.x, pt.y - rayH);
@@ -531,14 +534,9 @@ export const MusicVisualizer: React.FC<MusicVisualizerProps> = ({
 
           // Crisp vivid foreground pulse bar
           const fgHalf = Math.max(2, levels[i] * envelope * maxHalfH * 0.88);
-          const fgGrad = ctx.createLinearGradient(0, midY - fgHalf, 0, midY + fgHalf);
           const hNorm = (resolvedHue + 360) % 360;
-          fgGrad.addColorStop(0, `hsl(${hNorm}, 95%, 68%)`);
-          fgGrad.addColorStop(0.5, `hsl(${(hNorm + 14) % 360}, 100%, 78%)`);
-          fgGrad.addColorStop(1, `hsl(${hNorm}, 95%, 68%)`);
-
-          ctx.globalAlpha = isPlaying ? 0.95 : 0.34;
-          ctx.fillStyle = fgGrad;
+          ctx.globalAlpha = isPlaying ? 0.94 : 0.34;
+          ctx.fillStyle = `hsl(${hNorm}, 95%, 68%)`;
           drawFullRoundedRect(ctx, x, midY - fgHalf, barW, fgHalf * 2, radius);
           void hue;
         }
@@ -563,27 +561,12 @@ export const MusicVisualizer: React.FC<MusicVisualizerProps> = ({
           const downH = Math.max(2, amp * downMax * 0.85);
           const topY = horizonY - upH;
 
-          if (isPlaying) {
-            const upGrad = ctx.createLinearGradient(0, horizonY, 0, topY);
-            upGrad.addColorStop(0, `hsl(${hue}, 80%, 46%)`);
-            upGrad.addColorStop(0.55, `hsl(${(hue + 14) % 360}, 92%, 58%)`);
-            upGrad.addColorStop(1, `hsl(${(hue + 26) % 360}, 98%, 72%)`);
-            ctx.globalAlpha = 0.96;
-            ctx.fillStyle = upGrad;
-          } else {
-            ctx.globalAlpha = 0.32;
-            ctx.fillStyle = `hsl(${hue}, 40%, 54%)`;
-          }
+          ctx.globalAlpha = isPlaying ? 0.94 : 0.32;
+          ctx.fillStyle = isPlaying ? `hsl(${(hue + 14) % 360}, 90%, 60%)` : `hsl(${hue}, 40%, 54%)`;
           drawRoundedBar(ctx, x, topY, barW, upH, radius);
 
-          const refGrad = ctx.createLinearGradient(0, horizonY + 2, 0, horizonY + 2 + downH);
-          refGrad.addColorStop(
-            0,
-            isPlaying ? `hsla(${hue}, 88%, 58%, 0.42)` : `hsla(${hue}, 38%, 54%, 0.14)`
-          );
-          refGrad.addColorStop(1, 'transparent');
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = refGrad;
+          ctx.globalAlpha = isPlaying ? 0.24 : 0.1;
+          ctx.fillStyle = isPlaying ? `hsl(${hue}, 85%, 56%)` : `hsl(${hue}, 38%, 54%)`;
           ctx.beginPath();
           const refR = Math.min(radius, downH / 2);
           ctx.moveTo(x, horizonY + 2);
@@ -639,17 +622,8 @@ export const MusicVisualizer: React.FC<MusicVisualizerProps> = ({
           const y = height - bh;
           const hue = bandHue(i);
 
-          if (isPlaying) {
-            const barGrad = ctx.createLinearGradient(0, height, 0, y);
-            barGrad.addColorStop(0, `hsl(${hue}, 82%, 48%)`);
-            barGrad.addColorStop(0.65, `hsl(${(hue + 14) % 360}, 90%, 58%)`);
-            barGrad.addColorStop(1, `hsl(${(hue + 24) % 360}, 95%, 70%)`);
-            ctx.globalAlpha = 0.94;
-            ctx.fillStyle = barGrad;
-          } else {
-            ctx.globalAlpha = 0.3;
-            ctx.fillStyle = `hsl(${hue}, 38%, 55%)`;
-          }
+          ctx.globalAlpha = isPlaying ? 0.92 : 0.3;
+          ctx.fillStyle = isPlaying ? `hsl(${(hue + 12) % 360}, 88%, 58%)` : `hsl(${hue}, 38%, 55%)`;
           drawRoundedBar(ctx, x, y, barW, bh, radius);
 
           if (variant === 'spectrum' && isPlaying) {

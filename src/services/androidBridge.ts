@@ -214,20 +214,42 @@ export function getExternalMediaState(): ExternalMediaSessionState | null {
   try {
     const raw = window.AndroidLauncher.getActiveMediaState();
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ExternalMediaSessionState>;
+    const parsed = JSON.parse(raw) as Partial<ExternalMediaSessionState> & {
+      durationMs?: number;
+      positionMs?: number;
+    };
+    const artRaw = typeof parsed.art === 'string' ? parsed.art.trim() : '';
+    const art = artRaw
+      ? artRaw.startsWith('data:image/') || artRaw.startsWith('http') || artRaw.startsWith('blob:')
+        ? artRaw
+        : `data:image/jpeg;base64,${artRaw}`
+      : undefined;
+    const durationSec =
+      typeof parsed.durationSec === 'number' && Number.isFinite(parsed.durationSec)
+        ? parsed.durationSec
+        : typeof parsed.durationMs === 'number' && Number.isFinite(parsed.durationMs) && parsed.durationMs > 0
+        ? parsed.durationMs / 1000
+        : 0;
+    const positionSec =
+      typeof parsed.positionSec === 'number' && Number.isFinite(parsed.positionSec)
+        ? parsed.positionSec
+        : typeof parsed.positionMs === 'number' && Number.isFinite(parsed.positionMs) && parsed.positionMs >= 0
+        ? parsed.positionMs / 1000
+        : 0;
+    const hasMeta = Boolean(parsed.title || parsed.artist);
     return {
       hasPermission: Boolean(parsed.hasPermission),
-      hasSession: Boolean(parsed.hasSession),
-      isMusicActive: Boolean(parsed.isMusicActive),
+      hasSession: Boolean(parsed.hasSession || hasMeta),
+      isMusicActive: Boolean(parsed.isMusicActive || parsed.playing),
       playing: Boolean(parsed.playing),
       packageName: parsed.packageName || undefined,
       appLabel: parsed.appLabel || undefined,
       title: parsed.title || undefined,
       artist: parsed.artist || undefined,
       album: parsed.album || undefined,
-      art: parsed.art || undefined,
-      durationSec: typeof parsed.durationSec === 'number' && Number.isFinite(parsed.durationSec) ? parsed.durationSec : 0,
-      positionSec: typeof parsed.positionSec === 'number' && Number.isFinite(parsed.positionSec) ? parsed.positionSec : 0,
+      art,
+      durationSec,
+      positionSec,
     };
   } catch {
     return null;

@@ -7,8 +7,7 @@ export type TempUnit = 'c' | 'f';
 export type BuiltinAppId = 'map' | 'phone' | 'tel' | 'trip' | 'roadtrip' | 'media' | 'wx' | 'set' | 'apps';
 export type AppId = BuiltinAppId | `pkg:${string}`;
 
-export type WidgetKind = 'speed' | 'rpm' | 'trip' | 'car' | 'eco' | 'weather' | 'music' | 'compass' | 'tpms' | 'oil';
-export type ObdChartPidKey = 'oilp' | 'tmp' | 'rpm' | 'volt' | 'oil' | 'load' | 'map' | 'spd' | 'fuel' | 'iat';
+export type WidgetKind = 'speed' | 'rpm' | 'trip' | 'car' | 'eco' | 'weather' | 'music' | 'compass' | 'tpms';
 export type WidgetSkins = Record<WidgetKind, string>;
 
 export interface CityCoord {
@@ -245,7 +244,7 @@ export interface Prefs {
   wu: TempUnit;
   wc: CityCoord | null;
   wa: CityCoord | null;
-  wd: { w: WidgetKind; s: WidgetSkins; chartPid?: ObdChartPidKey };
+  wd: { w: WidgetKind; s: WidgetSkins };
   wakeLock: boolean;
   tankLiters: number;
   fuelPrice: number;

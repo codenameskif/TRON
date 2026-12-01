@@ -83,7 +83,7 @@ export const MusicBar: React.FC<MusicBarProps> = ({
 
   if (collapsed) {
     return (
-      <div className="anim-slide-up anim-delay-2 absolute left-3 bottom-2.5 z-10 min-h-[2.5rem] py-1 max-w-[260px] bg-[var(--pbg)] border border-[var(--pbd)] rounded-xl flex items-center gap-2 px-1.5 pr-2 backdrop-blur-xl shadow-lg overflow-hidden">
+      <div className="anim-slide-up anim-delay-2 absolute left-3 bottom-2.5 z-10 min-h-[2.5rem] py-1 max-w-[260px] bg-[var(--pbg)] border border-[var(--pbd)] rounded-xl flex items-center gap-2 px-1.5 pr-2 shadow-lg overflow-hidden">
         <button
           onClick={onTogglePlay}
           aria-label={playing ? 'Пауза' : 'Играть'}
@@ -124,7 +124,7 @@ export const MusicBar: React.FC<MusicBarProps> = ({
     <>
       {playlistOpen && (
         <div
-          className="anim-popover absolute inset-x-3 bottom-[4.5rem] z-20 max-h-[210px] flex flex-col rounded-2xl bg-[var(--pbg)] border border-[var(--pbd)] backdrop-blur-xl shadow-2xl overflow-hidden"
+          className="anim-popover absolute inset-x-3 bottom-[4.5rem] z-20 max-h-[210px] flex flex-col rounded-2xl bg-[var(--pbg)] border border-[var(--pbd)] shadow-2xl overflow-hidden"
           role="dialog"
           aria-label="Очередь воспроизведения"
         >
@@ -185,7 +185,7 @@ export const MusicBar: React.FC<MusicBarProps> = ({
         </div>
       )}
 
-      <div className="anim-slide-up anim-delay-2 absolute left-3 right-3 bottom-2.5 z-10 min-h-[3.5rem] py-1.5 bg-[var(--pbg)] border border-[var(--pbd)] rounded-2xl flex items-center px-2.5 md:px-3 gap-2.5 backdrop-blur-xl shadow-lg overflow-hidden">
+      <div className="anim-slide-up anim-delay-2 absolute left-3 right-3 bottom-2.5 z-10 min-h-[3.5rem] py-1.5 bg-[var(--pbg)] border border-[var(--pbd)] rounded-2xl flex items-center px-2.5 md:px-3 gap-2.5 shadow-lg overflow-hidden">
         {/* Transport controls */}
         <div className="flex items-center gap-0.5 pr-2.5 border-r border-[var(--psep)] shrink-0">
           <button

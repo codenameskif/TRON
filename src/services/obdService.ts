@@ -1,4 +1,4 @@
-import type { AlertItem, CustomPidDef, ObdChartPidKey, ObdLogEntry, ObdStateSnapshot, TempUnit, TpmsConfig, TpmsWheelPid, WidgetKind } from '../types/launcher';
+import type { AlertItem, CustomPidDef, ObdLogEntry, ObdStateSnapshot, TempUnit, TpmsConfig, TpmsWheelPid, WidgetKind } from '../types/launcher';
 import { convTemp, pad2, tempUnitLabel } from '../utils/format';
 import { createDefaultTpmsConfig, TPMS_OBD_PRESETS } from '../utils/storage';
 
@@ -520,7 +520,6 @@ export class ObdManager {
     telemetryOpen: boolean;
     tpmsModalOpen?: boolean;
     activeWidget: WidgetKind;
-    chartPid?: ObdChartPidKey;
     drivingOn: boolean;
     customPids: CustomPidDef[];
     savedObd: { id: string; name: string } | null;
@@ -530,7 +529,6 @@ export class ObdManager {
     telemetryOpen: false,
     tpmsModalOpen: false,
     activeWidget: 'speed',
-    chartPid: 'oilp',
     drivingOn: false,
     customPids: [],
     savedObd: null,
@@ -586,7 +584,6 @@ export class ObdManager {
       telemetryOpen: boolean;
       tpmsModalOpen?: boolean;
       activeWidget: WidgetKind;
-      chartPid?: ObdChartPidKey;
       drivingOn: boolean;
       customPids: CustomPidDef[];
       savedObd: { id: string; name: string } | null;
@@ -1176,16 +1173,14 @@ export class ObdManager {
     s: PidDef,
     full: boolean,
     activeWidget: WidgetKind,
-    drivingOn: boolean,
-    chartPid?: ObdChartPidKey
+    drivingOn: boolean
   ): boolean {
     if (s.calc) return false;
     if (full) return true;
     // Fixed: always poll fuel & oil in background (slow) + stft/ltft when car widget is active + maf when trip widget active!
     if (s.k === 'spd' || s.k === 'rpm' || s.k === 'tmp' || s.k === 'volt' || s.k === 'odo' || s.k === 'fuel') return true;
-    if (activeWidget === 'oil' && s.k === (chartPid || 'oilp')) return true;
-    if (s.k === 'oilp' && (activeWidget === 'oil' || drivingOn)) return true;
-    if (s.k === 'oil' && (drivingOn || activeWidget === 'car' || activeWidget === 'oil')) return true;
+    if (s.k === 'oilp' && drivingOn) return true;
+    if (s.k === 'oil' && (drivingOn || activeWidget === 'car')) return true;
     if ((s.k === 'stft' || s.k === 'ltft') && activeWidget === 'car') return true;
     if (s.k === 'maf' && (activeWidget === 'trip' || activeWidget === 'eco')) return true;
     if ((s.k === 'thr' || s.k === 'load') && activeWidget === 'eco') return true;
@@ -1205,12 +1200,11 @@ export class ObdManager {
     try {
       for (const s of PIDS) {
         if (!this.state.tx) break;
-        if (!this.shouldPollPid(s, full, ctx.activeWidget, ctx.drivingOn, ctx.chartPid)) continue;
+        if (!this.shouldPollPid(s, full, ctx.activeWidget, ctx.drivingOn)) continue;
         if (s.k === 'oilp' && !this.state.demo) continue;
         if (this.state.sup && s.p && !this.state.sup[s.p]) continue;
         if ((this.state.nr[s.k] || 0) >= 3 && !this.state.ts[s.k]) continue;
-        const fastSelectedChartPid = ctx.activeWidget === 'oil' && s.k === (ctx.chartPid || 'oilp');
-        if (s.slow && !fastSelectedChartPid && this.state.ts[s.k] && this.cyc % 5) continue;
+        if (s.slow && this.state.ts[s.k] && this.cyc % 5) continue;
         if (s.k === 'odo' && this.state.ts.odo && Date.now() - this.state.ts.odo < 60000) continue;
         let v: number | null = null;
         tried++;
@@ -1230,12 +1224,11 @@ export class ObdManager {
         if (v !== null) this.storeSample(s.k, v);
       }
 
-      // Poll enabled custom PIDs (oil-pressure custom PID polls every cycle when Oil widget is active)
+      // Poll enabled custom PIDs
       if (this.state.tx && (full || ctx.customPids.some((c) => c.enabled))) {
         for (const cp of ctx.customPids) {
           if (!this.state.tx || !cp.enabled) continue;
-          const fastOil = ctx.activeWidget === 'oil' && this.isOilPressureCustomPid(cp);
-          if (!fastOil && this.cyc % 3 !== 0) continue;
+          if (this.cyc % 3 !== 0) continue;
           try {
             const val = await this.readCustomPid(cp);
             if (val !== null) {

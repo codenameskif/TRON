@@ -21,13 +21,11 @@ import {
   Maximize2,
   Minimize2,
   Minus,
-  Moon,
   Navigation,
   Pencil,
   Plus,
   Route,
   Search,
-  Sun,
   TrafficCone,
   X,
 } from 'lucide-react';
@@ -45,8 +43,16 @@ import {
 } from '../utils/offlineMapService';
 import { computeOsmRoute, searchOsmPlaces, type OsmPlaceResult } from '../utils/osmService';
 import { MapShortcutModal, getShortcutAccent, renderShortcutIcon } from './MapShortcutModal';
+import { AlertMessageIcon } from './NotificationTicker';
 import { OfflineVectorMap } from './OfflineVectorMap';
 import { OpenFreeVectorMap } from './OpenFreeVectorMap';
+
+export interface MapRoadStatus {
+  sev: 'bad' | 'warn' | 'ok' | 'info';
+  ic: string;
+  t: string;
+  s?: string;
+}
 
 interface MapPanelProps {
   theme: 'dark' | 'light';
@@ -55,6 +61,8 @@ interface MapPanelProps {
   speedKmh: number;
   shortcuts: MapShortcut[];
   mapSettings: MapSettingsConfig;
+  roadStatus?: MapRoadStatus | null;
+  onTapRoadStatus?: () => void;
   onUpdateMapSettings?: (next: MapSettingsConfig) => void;
   onUpdateShortcuts: (next: MapShortcut[]) => void;
   onToast?: (msg: string, opts?: { sev?: 'bad' | 'warn' | 'ok' | 'info' }) => void;
@@ -116,6 +124,8 @@ const MapShortcutsStrip: React.FC<{
   activeShortcutId?: string;
   searchingId: string | null;
   editMode: boolean;
+  roadStatus?: MapRoadStatus | null;
+  onTapRoadStatus?: () => void;
   onToggleEditMode: () => void;
   onTapShortcut: (s: MapShortcut) => void;
   onAddShortcut: () => void;
@@ -124,12 +134,46 @@ const MapShortcutsStrip: React.FC<{
   activeShortcutId,
   searchingId,
   editMode,
+  roadStatus,
+  onTapRoadStatus,
   onToggleEditMode,
   onTapShortcut,
   onAddShortcut,
 }) => {
+  const roadColorClass =
+    roadStatus?.sev === 'bad'
+      ? 'text-[#ff5b5b]'
+      : roadStatus?.sev === 'warn'
+      ? 'text-[#f5c02e]'
+      : roadStatus?.sev === 'ok'
+      ? 'text-[#34c759]'
+      : 'text-[var(--blue)]';
+
   return (
-    <div className="anim-slide-up anim-delay-2 absolute bottom-3.5 left-3 right-[62px] z-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+    <div className="anim-slide-up anim-delay-2 absolute bottom-3.5 left-3 right-[62px] z-10 flex flex-col gap-1.5 pointer-events-none">
+      {roadStatus && (
+        <button
+          type="button"
+          onClick={onTapRoadStatus}
+          title={roadStatus.s ? `${roadStatus.t} — ${roadStatus.s}` : roadStatus.t}
+          className="pointer-events-auto self-start max-w-full inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md hover:border-[var(--blue)]/60 transition-colors text-left"
+        >
+          <span className={`shrink-0 ${roadColorClass}`}>
+            <AlertMessageIcon ic={roadStatus.ic} className="w-4 h-4" />
+          </span>
+          <span className="min-w-0 flex items-baseline gap-1.5 overflow-hidden">
+            <b className="text-xs font-semibold text-[var(--text)] truncate shrink-0 max-w-[200px] sm:max-w-none">
+              {roadStatus.t}
+            </b>
+            {roadStatus.s && (
+              <span className="text-[0.6875rem] text-[var(--muted)] truncate hidden sm:inline">
+                {roadStatus.s}
+              </span>
+            )}
+          </span>
+        </button>
+      )}
+      <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
       {shortcuts.map((s) => {
         const isActive = activeShortcutId === s.id;
         const isBusy = searchingId === s.id;
@@ -147,7 +191,7 @@ const MapShortcutsStrip: React.FC<{
             type="button"
             onClick={() => onTapShortcut(s)}
             title={s.address || s.placeName || s.label}
-            className={`group relative shrink-0 flex items-center gap-2 px-2.5 py-1.5 rounded-xl border backdrop-blur-md shadow-md transition-colors active:scale-95 ${
+            className={`group relative shrink-0 flex items-center gap-2 px-2.5 py-1.5 rounded-xl border shadow-md transition-colors active:scale-95 ${
               isActive
                 ? 'bg-[var(--blue)] text-[var(--onb)] border-[var(--blue)]'
                 : editMode
@@ -191,7 +235,7 @@ const MapShortcutsStrip: React.FC<{
           onClick={onAddShortcut}
           title="Добавить свой виджет"
           aria-label="Добавить виджет на карту"
-          className="shrink-0 grid place-items-center w-10 h-10 rounded-xl bg-[var(--fl2)] border border-dashed border-[var(--blue)] text-[var(--blue)] backdrop-blur-md shadow-md hover:bg-[var(--blue)]/10 transition-colors"
+          className="shrink-0 grid place-items-center w-10 h-10 rounded-xl bg-[var(--fl2)] border border-dashed border-[var(--blue)] text-[var(--blue)] shadow-md hover:bg-[var(--blue)]/10 transition-colors"
         >
           <Plus className="w-4 h-4" />
         </button>
@@ -202,7 +246,7 @@ const MapShortcutsStrip: React.FC<{
         onClick={onToggleEditMode}
         title={editMode ? 'Завершить редактирование' : 'Редактировать виджеты на карте'}
         aria-label={editMode ? 'Готово' : 'Редактировать виджеты'}
-        className={`shrink-0 grid place-items-center w-10 h-10 rounded-xl border backdrop-blur-md shadow-md transition-colors ${
+        className={`shrink-0 grid place-items-center w-10 h-10 rounded-xl border shadow-md transition-colors ${
           editMode
             ? 'bg-[var(--blue)] text-[var(--onb)] border-[var(--blue)]'
             : 'bg-[var(--fl2)] text-[var(--ico2)] border-[var(--bd)]/50 hover:text-[var(--text)]'
@@ -210,6 +254,7 @@ const MapShortcutsStrip: React.FC<{
       >
         {editMode ? <Check className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
       </button>
+      </div>
     </div>
   );
 };
@@ -633,7 +678,7 @@ const LeafletFallbackMap: React.FC<{
         } ${pickMode ? 'cursor-crosshair' : ''}`}
       />
       {offlineEmptyNotice && (
-        <div className="pointer-events-auto absolute inset-0 z-[5] grid place-items-center p-6 bg-[var(--bg)]/60 backdrop-blur-[2px]">
+        <div className="pointer-events-auto absolute inset-0 z-[5] grid place-items-center p-6 bg-[var(--bg)]/80">
           <div className="max-w-xs rounded-2xl bg-[var(--pbg)] border border-[var(--pbd)] px-4 py-3.5 text-center shadow-xl space-y-2">
             <p className="text-xs md:text-sm font-medium text-[var(--text)]">
               Для этой области нет сохранённых офлайн-тайлов
@@ -925,7 +970,7 @@ const PlaceSearchBox: React.FC<{
   };
 
   return (
-    <div className="anim-popover absolute top-16 left-3.5 right-3.5 sm:w-80 sm:right-auto z-20 rounded-2xl bg-[var(--pbg)] border border-[var(--pbd)] backdrop-blur-xl shadow-2xl overflow-hidden">
+    <div className="anim-popover absolute top-16 left-3.5 right-3.5 sm:w-80 sm:right-auto z-20 rounded-2xl bg-[var(--pbg)] border border-[var(--pbd)] shadow-2xl overflow-hidden">
       <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--psep)]">
         <Search className="w-4 h-4 text-[var(--muted)] shrink-0" />
         <input
@@ -974,6 +1019,8 @@ const GoogleMapsInsideProvider: React.FC<{
   defaultShowTraffic: boolean;
   defaultFollowCar: boolean;
   expanded?: boolean;
+  roadStatus?: MapRoadStatus | null;
+  onTapRoadStatus?: () => void;
   onUpdateShortcuts: (next: MapShortcut[]) => void;
   onToast?: (msg: string, opts?: { sev?: 'bad' | 'warn' | 'ok' | 'info' }) => void;
 }> = ({
@@ -986,6 +1033,8 @@ const GoogleMapsInsideProvider: React.FC<{
   defaultShowTraffic,
   defaultFollowCar,
   expanded,
+  roadStatus,
+  onTapRoadStatus,
   onUpdateShortcuts,
   onToast,
 }) => {
@@ -1232,7 +1281,7 @@ const GoogleMapsInsideProvider: React.FC<{
 
       {/* Top Left City / GPS / Search trigger */}
       <div className="anim-slide-down anim-delay-1 absolute top-3.5 left-3.5 z-10 flex items-center gap-2">
-        <div className="flex items-center gap-2 bg-[var(--float)] backdrop-blur-md h-10 px-3.5 rounded-xl border border-[var(--bd)]/50 shadow-sm">
+        <div className="flex items-center gap-2 bg-[var(--float)] h-10 px-3.5 rounded-xl border border-[var(--bd)]/50 shadow-sm">
           <MapPin className="w-4 h-4 text-[#ff514d] shrink-0" />
           <span className="text-sm md:text-base font-medium truncate max-w-[140px]">{city.n}</span>
           {gpsPos?.live && (
@@ -1248,7 +1297,7 @@ const GoogleMapsInsideProvider: React.FC<{
             onClick={() => setSearchOpen((v) => !v)}
             title="Найти место и построить маршрут"
             aria-label="Поиск маршрута"
-            className={`flex items-center gap-1.5 h-10 px-3 rounded-xl border border-[var(--bd)]/50 backdrop-blur-md shadow-sm text-xs md:text-sm font-medium transition-colors ${
+            className={`flex items-center gap-1.5 h-10 px-3 rounded-xl border border-[var(--bd)]/50 shadow-sm text-xs md:text-sm font-medium transition-colors ${
               searchOpen || destination
                 ? 'bg-[var(--blue)] text-[var(--onb)]'
                 : 'bg-[var(--fl2)] text-[var(--text)] hover:opacity-90'
@@ -1292,7 +1341,7 @@ const GoogleMapsInsideProvider: React.FC<{
 
       {/* Route Summary Banner */}
       {destination && !pickingOnMap && (
-        <div className="anim-popover absolute top-16 left-3.5 z-10 flex items-center gap-2.5 bg-[var(--pbg)] backdrop-blur-md px-3.5 py-2 rounded-xl border border-[var(--pbd)] shadow-lg max-w-[330px]">
+        <div className="anim-popover absolute top-16 left-3.5 z-10 flex items-center gap-2.5 bg-[var(--pbg)] px-3.5 py-2 rounded-xl border border-[var(--pbd)] shadow-lg max-w-[330px]">
           <Route className="w-4 h-4 text-[var(--blue)] shrink-0" />
           <div className="min-w-0 flex-1">
             <b className="block text-xs font-semibold truncate">{destination.name}</b>
@@ -1345,6 +1394,8 @@ const GoogleMapsInsideProvider: React.FC<{
           activeShortcutId={destination?.shortcutId}
           searchingId={searchingShortcutId}
           editMode={editMode}
+          roadStatus={roadStatus}
+          onTapRoadStatus={onTapRoadStatus}
           onToggleEditMode={() => setEditMode((v) => !v)}
           onTapShortcut={handleTapShortcut}
           onAddShortcut={handleAddShortcut}
@@ -1353,7 +1404,7 @@ const GoogleMapsInsideProvider: React.FC<{
 
       {/* Zoom +/-, Traffic toggle & Center GPS */}
       <div className="anim-slide-up anim-delay-2 absolute bottom-7 right-3 z-10 flex flex-col gap-2 transition-all">
-        <div className="flex flex-col rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md backdrop-blur-md overflow-hidden">
+        <div className="flex flex-col rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md overflow-hidden">
           <button
             type="button"
             onClick={() => handleZoom(1)}
@@ -1379,7 +1430,7 @@ const GoogleMapsInsideProvider: React.FC<{
             onClick={() => setShowTraffic((v) => !v)}
             title={showTraffic ? 'Скрыть пробки' : 'Показать пробки'}
             aria-label="Слой пробок"
-            className={`grid place-items-center w-10 h-10 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md backdrop-blur-md transition-colors ${
+            className={`grid place-items-center w-10 h-10 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md transition-colors ${
               showTraffic ? 'text-[#35d66b]' : 'text-[var(--ico2)] hover:text-[var(--text)]'
             }`}
           >
@@ -1391,7 +1442,7 @@ const GoogleMapsInsideProvider: React.FC<{
           onClick={handleRecenter}
           title="Центрировать на автомобиле"
           aria-label="Центрировать карту на текущем положении"
-          className={`grid place-items-center w-10 h-10 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md backdrop-blur-md transition-colors ${
+          className={`grid place-items-center w-10 h-10 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md transition-colors ${
             followCar ? 'text-[var(--blue)]' : 'text-[var(--ico2)] hover:text-[var(--text)]'
           }`}
         >
@@ -1456,7 +1507,7 @@ const OsmPlaceSearchBox: React.FC<{
   }, [query, activeLat, activeLon, orsApiKey]);
 
   return (
-    <div className="anim-popover absolute top-16 left-3.5 right-3.5 sm:w-80 sm:right-auto z-20 rounded-2xl bg-[var(--pbg)] border border-[var(--pbd)] backdrop-blur-xl shadow-2xl overflow-hidden">
+    <div className="anim-popover absolute top-16 left-3.5 right-3.5 sm:w-80 sm:right-auto z-20 rounded-2xl bg-[var(--pbg)] border border-[var(--pbd)] shadow-2xl overflow-hidden">
       <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--psep)]">
         <Search className="w-4 h-4 text-[var(--muted)] shrink-0" />
         <input
@@ -1521,6 +1572,8 @@ const OfflineLeafletShell: React.FC<{
   view3D: boolean;
   onFallbackToRaster: () => void;
   onSwitchOnline?: () => void;
+  roadStatus?: MapRoadStatus | null;
+  onTapRoadStatus?: () => void;
   onUpdateShortcuts: (next: MapShortcut[]) => void;
   onToast?: (msg: string, opts?: { sev?: 'bad' | 'warn' | 'ok' | 'info' }) => void;
 }> = ({
@@ -1540,6 +1593,8 @@ const OfflineLeafletShell: React.FC<{
   view3D,
   onFallbackToRaster,
   onSwitchOnline,
+  roadStatus,
+  onTapRoadStatus,
   onUpdateShortcuts,
   onToast,
 }) => {
@@ -1719,7 +1774,7 @@ const OfflineLeafletShell: React.FC<{
       )}
 
       <div className="anim-slide-down anim-delay-1 absolute top-3.5 left-3.5 z-10 flex items-center gap-2 flex-wrap max-w-[calc(100%-275px)]">
-        <div className="flex items-center gap-2 bg-[var(--float)] backdrop-blur-md h-10 px-3.5 rounded-xl border border-[var(--bd)]/50 shadow-sm">
+        <div className="flex items-center gap-2 bg-[var(--float)] h-10 px-3.5 rounded-xl border border-[var(--bd)]/50 shadow-sm">
           <MapPin className="w-4 h-4 text-[#ff514d] shrink-0" />
           <span className="text-sm md:text-base font-medium truncate max-w-[140px]">{city.n}</span>
           {gpsPos?.live && (
@@ -1739,7 +1794,7 @@ const OfflineLeafletShell: React.FC<{
                 ? `В кэше ${offlineTilesCount} тайлов (${offlineCacheMeta.radiusKm} км)`
                 : `В офлайн-кэше ${offlineTilesCount} тайлов`
             }
-            className={`hidden sm:flex items-center gap-1.5 h-10 px-3 rounded-xl border backdrop-blur-md shadow-sm text-xs font-medium ${
+            className={`hidden sm:flex items-center gap-1.5 h-10 px-3 rounded-xl border shadow-sm text-xs font-medium ${
               isOfflineActive
                 ? 'bg-[var(--fl2)] border-[#35d66b]/50 text-[#35d66b]'
                 : 'bg-[var(--fl2)] border-[var(--bd)]/50 text-[var(--muted)]'
@@ -1765,7 +1820,7 @@ const OfflineLeafletShell: React.FC<{
             onClick={() => setSearchOpen((v) => !v)}
             title="Найти место и построить маршрут"
             aria-label="Поиск маршрута"
-            className={`flex items-center gap-1.5 h-10 px-3 rounded-xl border border-[var(--bd)]/50 backdrop-blur-md shadow-sm text-xs md:text-sm font-medium transition-colors ${
+            className={`flex items-center gap-1.5 h-10 px-3 rounded-xl border border-[var(--bd)]/50 shadow-sm text-xs md:text-sm font-medium transition-colors ${
               searchOpen || destination
                 ? 'bg-[var(--blue)] text-[var(--onb)]'
                 : 'bg-[var(--fl2)] text-[var(--text)] hover:opacity-90'
@@ -1807,7 +1862,7 @@ const OfflineLeafletShell: React.FC<{
       )}
 
       {destination && !pickingOnMap && (
-        <div className="anim-popover absolute top-16 left-3.5 z-10 flex items-center gap-2.5 bg-[var(--pbg)] backdrop-blur-md px-3.5 py-2 rounded-xl border border-[var(--pbd)] shadow-lg max-w-[330px]">
+        <div className="anim-popover absolute top-16 left-3.5 z-10 flex items-center gap-2.5 bg-[var(--pbg)] px-3.5 py-2 rounded-xl border border-[var(--pbd)] shadow-lg max-w-[330px]">
           <Route className="w-4 h-4 text-[var(--blue)] shrink-0" />
           <div className="min-w-0 flex-1">
             <b className="block text-xs font-semibold truncate">{destination.name}</b>
@@ -1855,6 +1910,8 @@ const OfflineLeafletShell: React.FC<{
           activeShortcutId={destination?.shortcutId}
           searchingId={searchingShortcutId}
           editMode={editMode}
+          roadStatus={roadStatus}
+          onTapRoadStatus={onTapRoadStatus}
           onToggleEditMode={() => setEditMode((v) => !v)}
           onTapShortcut={handleTapShortcut}
           onAddShortcut={() =>
@@ -1864,7 +1921,7 @@ const OfflineLeafletShell: React.FC<{
       )}
 
       <div className="anim-slide-up anim-delay-2 absolute bottom-7 right-3 z-10 flex flex-col gap-2">
-        <div className="flex flex-col rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md backdrop-blur-md overflow-hidden">
+        <div className="flex flex-col rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md overflow-hidden">
           <button
             type="button"
             onClick={() => setZoomRequest((prev) => ({ seq: (prev?.seq ?? 0) + 1, delta: 1 }))}
@@ -1892,7 +1949,7 @@ const OfflineLeafletShell: React.FC<{
           }}
           title="Центрировать на автомобиле"
           aria-label="Центрировать карту на текущем положении"
-          className={`grid place-items-center w-10 h-10 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md backdrop-blur-md transition-colors ${
+          className={`grid place-items-center w-10 h-10 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md transition-colors ${
             followCar ? 'text-[var(--blue)]' : 'text-[var(--ico2)] hover:text-[var(--text)]'
           }`}
         >
@@ -1930,6 +1987,8 @@ export const MapPanel: React.FC<MapPanelProps> = ({
   speedKmh,
   shortcuts,
   mapSettings,
+  roadStatus,
+  onTapRoadStatus,
   onUpdateMapSettings,
   onUpdateShortcuts,
   onToast,
@@ -2009,27 +2068,6 @@ export const MapPanel: React.FC<MapPanelProps> = ({
     onToast?.('Включена онлайн-карта 3D', { sev: 'info' });
   };
 
-  const handleToggleMapNightMode = () => {
-    if (!onUpdateMapSettings) return;
-    const nextMode: MapColorMode =
-      effectiveTheme === 'dark'
-        ? theme === 'light'
-          ? 'auto'
-          : 'light'
-        : theme === 'dark'
-        ? 'auto'
-        : 'dark';
-    onUpdateMapSettings({ ...mapSettings, colorMode: nextMode });
-    onToast?.(
-      nextMode === 'auto'
-        ? `Режим карты: авто (${theme === 'dark' ? 'ночь' : 'день'})`
-        : nextMode === 'dark'
-        ? 'Ночной режим карты включён'
-        : 'Дневной режим карты включён',
-      { sev: 'info' }
-    );
-  };
-
   const handleToggleView3D = () => {
     if (!onUpdateMapSettings) return;
     const next3D = !view3D;
@@ -2072,6 +2110,8 @@ export const MapPanel: React.FC<MapPanelProps> = ({
             defaultShowTraffic={mapSettings.trafficDefault}
             defaultFollowCar={mapSettings.followCarDefault}
             expanded={expanded}
+            roadStatus={roadStatus}
+            onTapRoadStatus={onTapRoadStatus}
             onUpdateShortcuts={onUpdateShortcuts}
             onToast={onToast}
           />
@@ -2094,12 +2134,14 @@ export const MapPanel: React.FC<MapPanelProps> = ({
           view3D={view3D}
           onFallbackToRaster={() => setVectorFailed(true)}
           onSwitchOnline={onUpdateMapSettings ? handleSwitchOnline : undefined}
+          roadStatus={roadStatus}
+          onTapRoadStatus={onTapRoadStatus}
           onUpdateShortcuts={onUpdateShortcuts}
           onToast={onToast}
         />
       )}
 
-      {/* Top Right Map 3D, Night Mode & Full-Width Expand Toggles */}
+      {/* Top Right Map 3D & Full-Width Expand Toggles */}
       <div className="anim-slide-down anim-delay-1 absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
         {onUpdateMapSettings && useOpenFreeVector && (
           <button
@@ -2107,31 +2149,11 @@ export const MapPanel: React.FC<MapPanelProps> = ({
             onClick={handleToggleView3D}
             aria-label={view3D ? 'Переключить на 2D-карту' : 'Переключить на 3D-перспективу'}
             title={view3D ? 'Режим 3D-перспективы (нажмите для 2D)' : 'Плоский 2D-режим (нажмите для 3D)'}
-            className={`flex items-center justify-center px-3 h-10 rounded-xl border border-[var(--bd)]/50 bg-[var(--fl2)] backdrop-blur-md shadow-sm text-xs font-bold tracking-wide transition-colors hover:opacity-90 ${
+            className={`flex items-center justify-center px-3 h-10 rounded-xl border border-[var(--bd)]/50 bg-[var(--fl2)] shadow-sm text-xs font-bold tracking-wide transition-colors hover:opacity-90 ${
               view3D ? 'text-[var(--blue)]' : 'text-[var(--muted)] hover:text-[var(--text)]'
             }`}
           >
             {view3D ? '3D' : '2D'}
-          </button>
-        )}
-
-        {onUpdateMapSettings && (
-          <button
-            type="button"
-            onClick={handleToggleMapNightMode}
-            aria-label={effectiveTheme === 'dark' ? 'Включить дневной режим карты' : 'Включить ночной режим карты'}
-            title={
-              colorMode === 'auto'
-                ? `Режим карты: авто (${effectiveTheme === 'dark' ? 'ночь' : 'день'})`
-                : effectiveTheme === 'dark'
-                ? 'Ночной режим карты (нажмите для дневного)'
-                : 'Дневной режим карты (нажмите для ночного)'
-            }
-            className={`grid place-items-center w-10 h-10 rounded-xl border border-[var(--bd)]/50 bg-[var(--fl2)] backdrop-blur-md shadow-sm transition-colors hover:opacity-90 ${
-              effectiveTheme === 'dark' ? 'text-[var(--blue)]' : 'text-[#f5b041]'
-            }`}
-          >
-            {effectiveTheme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
           </button>
         )}
 
@@ -2140,14 +2162,13 @@ export const MapPanel: React.FC<MapPanelProps> = ({
           onClick={onToggleExpand}
           aria-label={expanded ? 'Свернуть карту' : 'Развернуть карту на всю ширину'}
           title={expanded ? 'Свернуть карту' : 'На всю ширину экрана'}
-          className={`flex items-center gap-2 backdrop-blur-md px-3.5 h-10 rounded-xl border border-[var(--bd)]/50 text-xs md:text-sm font-medium shadow-sm transition-colors ${
+          className={`grid place-items-center w-10 h-10 rounded-xl border border-[var(--bd)]/50 shadow-sm transition-colors ${
             expanded
               ? 'bg-[var(--blue)] text-[var(--onb)]'
               : 'bg-[var(--fl2)] text-[var(--text)] hover:opacity-90'
           }`}
         >
           {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          <span>{expanded ? 'Свернуть' : 'На всю ширину'}</span>
         </button>
       </div>
     </section>
