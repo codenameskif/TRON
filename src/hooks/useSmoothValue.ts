@@ -17,6 +17,9 @@ interface SmoothOptions {
 /**
  * Frame-rate-independent exponential interpolation for scalar telemetry (e.g., speed, RPM).
  */
+const isCoarsePointer = (): boolean =>
+  typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+
 export function useSmoothNumber(target: number, options: SmoothOptions = {}): number {
   const { tauMs = 145, epsilon = 0.03, enabled = true } = options;
   const active = enabled && !areEffectsDisabled();
@@ -27,6 +30,7 @@ export function useSmoothNumber(target: number, options: SmoothOptions = {}): nu
   const targetRef = useRef(safeTarget);
   const rafRef = useRef<number | null>(null);
   const lastTsRef = useRef<number | null>(null);
+  const lastEmitTsRef = useRef<number>(0);
 
   targetRef.current = safeTarget;
 
@@ -50,6 +54,8 @@ export function useSmoothNumber(target: number, options: SmoothOptions = {}): nu
 
     if (rafRef.current !== null) return;
 
+    const minEmitMs = isCoarsePointer() ? 32 : 0;
+
     const step = (ts: number) => {
       const prevTs = lastTsRef.current ?? ts;
       lastTsRef.current = ts;
@@ -58,6 +64,7 @@ export function useSmoothNumber(target: number, options: SmoothOptions = {}): nu
 
       if (Math.abs(diff) <= epsilon) {
         currentRef.current = targetRef.current;
+        lastEmitTsRef.current = ts;
         setValue(targetRef.current);
         rafRef.current = null;
         lastTsRef.current = null;
@@ -67,7 +74,10 @@ export function useSmoothNumber(target: number, options: SmoothOptions = {}): nu
       const alpha = 1 - Math.exp(-dt / Math.max(16, tauMs));
       const next = currentRef.current + diff * alpha;
       currentRef.current = next;
-      setValue(next);
+      if (minEmitMs === 0 || ts - lastEmitTsRef.current >= minEmitMs) {
+        lastEmitTsRef.current = ts;
+        setValue(next);
+      }
       rafRef.current = requestAnimationFrame(step);
     };
 
@@ -102,6 +112,7 @@ export function useSmoothAngle(targetDeg: number | null, options: SmoothOptions 
   const hadFixRef = useRef(hasValidTarget);
   const rafRef = useRef<number | null>(null);
   const lastTsRef = useRef<number | null>(null);
+  const lastEmitTsRef = useRef<number>(0);
 
   useEffect(() => {
     if (!hasValidTarget) {
@@ -134,6 +145,8 @@ export function useSmoothAngle(targetDeg: number | null, options: SmoothOptions 
 
     if (rafRef.current !== null) return;
 
+    const minEmitMs = isCoarsePointer() ? 32 : 0;
+
     const step = (ts: number) => {
       const prevTs = lastTsRef.current ?? ts;
       lastTsRef.current = ts;
@@ -142,6 +155,7 @@ export function useSmoothAngle(targetDeg: number | null, options: SmoothOptions 
 
       if (Math.abs(diff) <= epsilon) {
         currentRef.current = targetRef.current;
+        lastEmitTsRef.current = ts;
         setUnwrapped(targetRef.current);
         rafRef.current = null;
         lastTsRef.current = null;
@@ -151,7 +165,10 @@ export function useSmoothAngle(targetDeg: number | null, options: SmoothOptions 
       const alpha = 1 - Math.exp(-dt / Math.max(16, tauMs));
       const next = currentRef.current + diff * alpha;
       currentRef.current = next;
-      setUnwrapped(next);
+      if (minEmitMs === 0 || ts - lastEmitTsRef.current >= minEmitMs) {
+        lastEmitTsRef.current = ts;
+        setUnwrapped(next);
+      }
       rafRef.current = requestAnimationFrame(step);
     };
 

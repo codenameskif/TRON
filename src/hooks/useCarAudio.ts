@@ -195,8 +195,16 @@ export function useCarAudio(options?: { interceptSystemMedia?: boolean }) {
       return;
     }
     refreshExternalMedia();
-    const id = setInterval(refreshExternalMedia, 700);
-    const onFocus = () => refreshExternalMedia();
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshExternalMedia();
+      }
+    }, 900);
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') {
+        refreshExternalMedia();
+      }
+    };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
     return () => {

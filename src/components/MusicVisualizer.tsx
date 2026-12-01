@@ -146,7 +146,7 @@ export const MusicVisualizer: React.FC<MusicVisualizerProps> = ({
 
     const isCoarsePointer =
       typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-    const targetFrameMs = isCoarsePointer && variant === 'compact' ? 32 : isCoarsePointer ? 24 : 0;
+    const targetFrameMs = isCoarsePointer ? 33 : 0;
 
     let width = 0;
     let height = 0;
@@ -163,7 +163,7 @@ export const MusicVisualizer: React.FC<MusicVisualizerProps> = ({
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      dpr = Math.min(window.devicePixelRatio || 1, isCoarsePointer ? 1.5 : 2);
+      dpr = Math.min(window.devicePixelRatio || 1, isCoarsePointer ? 1.15 : 2);
       width = Math.max(1, Math.floor(rect.width));
       height = Math.max(1, Math.floor(rect.height));
       canvas.width = Math.floor(width * dpr);

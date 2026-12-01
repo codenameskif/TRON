@@ -292,7 +292,8 @@ export const OfflineVectorMap: React.FC<{
       style,
       center: [activeLon, activeLat],
       zoom: Math.min(Math.max(13, meta.minZoom), meta.maxZoom || 16),
-      pixelRatio: Math.min(window.devicePixelRatio || 1, isCoarsePointer ? 1.4 : 2),
+      fadeDuration: isCoarsePointer ? 0 : 150,
+      pixelRatio: Math.min(window.devicePixelRatio || 1, isCoarsePointer ? 1.15 : 2),
       attributionControl: false,
     });
     mapRef.current = map;

@@ -129,7 +129,7 @@ const MapShortcutsStrip: React.FC<{
   onAddShortcut,
 }) => {
   return (
-    <div className="anim-slide-up anim-delay-2 absolute bottom-3.5 left-3 right-[62px] z-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 transition-all">
+    <div className="anim-slide-up anim-delay-2 absolute bottom-3.5 left-3 right-[62px] z-10 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
       {shortcuts.map((s) => {
         const isActive = activeShortcutId === s.id;
         const isBusy = searchingId === s.id;
@@ -147,7 +147,7 @@ const MapShortcutsStrip: React.FC<{
             type="button"
             onClick={() => onTapShortcut(s)}
             title={s.address || s.placeName || s.label}
-            className={`group relative shrink-0 flex items-center gap-2 px-2.5 py-1.5 rounded-xl border backdrop-blur-md shadow-md transition-all active:scale-95 ${
+            className={`group relative shrink-0 flex items-center gap-2 px-2.5 py-1.5 rounded-xl border backdrop-blur-md shadow-md transition-colors active:scale-95 ${
               isActive
                 ? 'bg-[var(--blue)] text-[var(--onb)] border-[var(--blue)]'
                 : editMode
@@ -1863,7 +1863,7 @@ const OfflineLeafletShell: React.FC<{
         />
       )}
 
-      <div className="anim-slide-up anim-delay-2 absolute bottom-7 right-3 z-10 flex flex-col gap-2 transition-all">
+      <div className="anim-slide-up anim-delay-2 absolute bottom-7 right-3 z-10 flex flex-col gap-2">
         <div className="flex flex-col rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md backdrop-blur-md overflow-hidden">
           <button
             type="button"

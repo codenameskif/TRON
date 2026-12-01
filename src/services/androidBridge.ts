@@ -261,15 +261,38 @@ export function openExternalMediaApp(): boolean {
   }
 }
 
-export function openExternalMediaListenerSettings(): boolean {
-  if (!isAndroidApk()) return false;
+export interface AndroidMediaBridgeCapabilities {
+  isApk: boolean;
+  hasGetActiveMediaState: boolean;
+  hasOpenMediaListenerSettings: boolean;
+  hasOpenSystemSettings: boolean;
+}
+
+export function getAndroidMediaBridgeCapabilities(): AndroidMediaBridgeCapabilities {
+  const apk = isAndroidApk();
+  return {
+    isApk: apk,
+    hasGetActiveMediaState: Boolean(apk && window.AndroidLauncher?.getActiveMediaState),
+    hasOpenMediaListenerSettings: Boolean(apk && window.AndroidLauncher?.openMediaListenerSettings),
+    hasOpenSystemSettings: Boolean(apk && window.AndroidLauncher?.openSystemSettings),
+  };
+}
+
+export function openExternalMediaListenerSettingsDetailed(): { opened: boolean; usedFallback: boolean } {
+  if (!isAndroidApk()) return { opened: false, usedFallback: false };
   try {
     if (window.AndroidLauncher?.openMediaListenerSettings) {
-      return Boolean(window.AndroidLauncher.openMediaListenerSettings());
+      const ok = Boolean(window.AndroidLauncher.openMediaListenerSettings());
+      if (ok) return { opened: true, usedFallback: false };
     }
   } catch {
     // fallback below
   }
-  return openAndroidSystemSettings();
+  const fallbackOk = openAndroidSystemSettings();
+  return { opened: fallbackOk, usedFallback: fallbackOk };
+}
+
+export function openExternalMediaListenerSettings(): boolean {
+  return openExternalMediaListenerSettingsDetailed().opened;
 }
 

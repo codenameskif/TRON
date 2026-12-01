@@ -668,7 +668,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
   return (
     <header
-      className="anim-slide-down fixed top-0 left-0 right-0 z-40 flex flex-nowrap items-center justify-between gap-x-3 px-3.5 md:px-5 min-h-[3rem] py-1"
+      className="cockpit-underlay anim-slide-down fixed top-0 left-0 right-0 z-40 flex flex-nowrap items-center justify-between gap-x-3 px-3.5 md:px-5 min-h-[3rem] py-1"
       role="group"
       aria-label="Строка состояния"
     >

@@ -1887,11 +1887,32 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
       </div>
     );
 
+    const renderInterceptButton = (tone: 'default' | 'dark' | 'light' = 'default') => {
+      if (!music.needsMediaPermission || !music.onGrantMediaAccess) return null;
+      const cls =
+        tone === 'light'
+          ? 'bg-[#f97316]/15 text-[#c2410c] hover:bg-[#f97316]/25'
+          : tone === 'dark'
+          ? 'bg-white/15 text-white hover:bg-white/25'
+          : 'bg-[var(--blue)]/15 text-[var(--blue)] hover:bg-[var(--blue)]/25';
+      return (
+        <button
+          type="button"
+          onClick={music.onGrantMediaAccess}
+          title="Выдать доступ к уведомлениям (Особые разрешения) для перехвата музыки и радио"
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors shrink-0 ${cls}`}
+        >
+          <Radio className="w-3.5 h-3.5 shrink-0" />
+          Перехват
+        </button>
+      );
+    };
+
     const musicHeader = (
       <div className="flex items-center justify-between gap-2 shrink-0 min-h-[2.25rem]">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-[var(--muted)] text-base font-normal tracking-tight shrink-0">Музыка</span>
-          {isExternal ? (
+          {isExternal && (
             <>
               <span className="text-[var(--dim)] text-xs shrink-0" aria-hidden="true">·</span>
               <button
@@ -1904,16 +1925,8 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                 <span className="truncate">{tr?.sourceApp || 'Внешний плеер'}</span>
               </button>
             </>
-          ) : music.needsMediaPermission && music.onGrantMediaAccess ? (
-            <button
-              type="button"
-              onClick={music.onGrantMediaAccess}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--blue)]/15 text-[var(--blue)] text-xs font-medium hover:bg-[var(--blue)]/25 transition shrink-0"
-            >
-              <Radio className="w-3.5 h-3.5 shrink-0" />
-              Перехват
-            </button>
-          ) : null}
+          )}
+          {renderInterceptButton('default')}
         </div>
 
         {onToggleExpand && (
@@ -2087,6 +2100,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                     </button>
                   </>
                 )}
+                {renderInterceptButton('dark')}
               </div>
               {onToggleExpand && (
                 <button
@@ -2274,7 +2288,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   type="button"
                   onClick={toggleStudioStage}
                   title="Переключить светлую/тёмную сцену"
-                  className="px-3 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white/85 transition shrink-0"
+                  className="px-3 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white/85 transition-colors shrink-0"
                 >
                   {studioLightStage ? 'Светлая сцена' : 'Тёмная сцена'}
                 </button>
@@ -2288,6 +2302,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                     <span className="truncate">{tr?.sourceApp || 'Плеер'}</span>
                   </button>
                 )}
+                {renderInterceptButton('dark')}
               </div>
               {onToggleExpand && (
                 <button
@@ -2619,7 +2634,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   type="button"
                   onClick={cycleGradTheme}
                   title="Сменить палитру градиента"
-                  className={`px-3 h-9 rounded-xl text-xs font-medium transition shrink-0 ${
+                  className={`px-3 h-9 rounded-xl text-xs font-medium transition-colors shrink-0 ${
                     theme.isLight
                       ? 'bg-black/8 hover:bg-black/14 text-[#111827]'
                       : 'bg-white/15 hover:bg-white/25 text-white'
@@ -2637,6 +2652,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                     <span className="truncate">{tr?.sourceApp || 'Плеер'}</span>
                   </button>
                 )}
+                {renderInterceptButton(theme.isLight ? 'light' : 'dark')}
               </div>
               {onToggleExpand && (
                 <button
@@ -3522,7 +3538,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               <div className="px-3 py-1.5 rounded-xl bg-[var(--panel2)] space-y-1 shrink-0">
                 <div className="relative h-2 rounded-full bg-[var(--track)] overflow-hidden">
                   <div
-                    className="h-full rounded-full transition-all duration-150"
+                    className="h-full rounded-full transition-[width] duration-150"
                     style={{ width: `${gaugePct.toFixed(1)}%`, backgroundColor: strokeColor }}
                   />
                 </div>

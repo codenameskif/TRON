@@ -150,7 +150,7 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
     >
       <div
         aria-hidden={isWarmupActive}
-        className={`flex items-center gap-2 w-full transition-all duration-300 ${
+        className={`flex items-center gap-2 w-full transition-[opacity,transform] duration-300 ${
           isWarmupActive ? 'opacity-0 -translate-y-4 pointer-events-none' : 'opacity-100 translate-y-0'
         }`}
       >
@@ -170,7 +170,7 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
               style={{
                 background: cardBg,
               }}
-              className="anim-widget-enter relative flex-1 min-w-0 flex items-center gap-3 px-3.5 py-2 min-h-[62px] rounded-2xl hover:brightness-110 active:scale-[0.985] transition-all duration-300"
+              className="anim-widget-enter relative flex-1 min-w-0 flex items-center gap-3 px-3.5 py-2 min-h-[62px] rounded-2xl hover:brightness-110 active:scale-[0.985] transition-transform duration-200"
             >
               <div className="relative w-11 h-11 shrink-0">
                 <svg className="w-full h-full -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
@@ -234,7 +234,7 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
                   className="w-full h-1.5 rounded-full bg-[var(--track)] overflow-hidden"
                 >
                   <div
-                    className="h-full rounded-full transition-all duration-500"
+                    className="h-full rounded-full transition-[width,background-color] duration-300"
                     style={{
                       width: `${pctClamped.toFixed(1)}%`,
                       backgroundColor: color,

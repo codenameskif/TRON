@@ -527,7 +527,8 @@ export const OpenFreeVectorMap: React.FC<{
         maxPitch: 65,
         dragRotate: true,
         touchPitch: true,
-        pixelRatio: Math.min(window.devicePixelRatio || 1, isCoarsePointer ? 1.4 : 2),
+        fadeDuration: isCoarsePointer ? 0 : 150,
+        pixelRatio: Math.min(window.devicePixelRatio || 1, isCoarsePointer ? 1.15 : 2),
         attributionControl: false,
       });
     } catch {
@@ -685,10 +686,15 @@ export const OpenFreeVectorMap: React.FC<{
     const delta = shortestAngleDelta(carHeadingCurRef.current, heading);
     carHeadingTargetRef.current = carHeadingCurRef.current + delta;
 
-    if (Math.abs(delta) <= 0.08) {
+    const isCoarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+    const minSnapDeg = isCoarse ? 0.25 : 0.08;
+    const minFrameMs = isCoarse ? 32 : 0;
+
+    if (Math.abs(delta) <= minSnapDeg) {
       carHeadingCurRef.current = carHeadingTargetRef.current;
       marker.setRotation(carHeadingCurRef.current);
     } else if (carHeadingRafRef.current === null) {
+      let lastRotTs = 0;
       const animateHeading = (ts: number) => {
         const m = carMarkerRef.current;
         if (!m) {
@@ -700,7 +706,7 @@ export const OpenFreeVectorMap: React.FC<{
         carHeadingLastTsRef.current = ts;
         const dt = Math.min(64, Math.max(1, ts - prevTs));
         const rem = carHeadingTargetRef.current - carHeadingCurRef.current;
-        if (Math.abs(rem) <= 0.08) {
+        if (Math.abs(rem) <= minSnapDeg) {
           carHeadingCurRef.current = carHeadingTargetRef.current;
           m.setRotation(carHeadingCurRef.current);
           carHeadingRafRef.current = null;
@@ -709,7 +715,10 @@ export const OpenFreeVectorMap: React.FC<{
         }
         const alpha = 1 - Math.exp(-dt / 180);
         carHeadingCurRef.current += rem * alpha;
-        m.setRotation(carHeadingCurRef.current);
+        if (minFrameMs === 0 || ts - lastRotTs >= minFrameMs) {
+          lastRotTs = ts;
+          m.setRotation(carHeadingCurRef.current);
+        }
         carHeadingRafRef.current = requestAnimationFrame(animateHeading);
       };
       carHeadingRafRef.current = requestAnimationFrame(animateHeading);
@@ -719,10 +728,11 @@ export const OpenFreeVectorMap: React.FC<{
       const is3D = view3DRef.current;
       const curCenter = map.getCenter();
       const targetBearing = is3D && gpsLive && speedKmh > 3 ? heading : map.getBearing();
+      const posDeadzone = speedKmh < 2 ? 0.000045 : 0.000018;
       const posMoved =
-        Math.abs(curCenter.lat - activeLat) > 0.00001 ||
-        Math.abs(curCenter.lng - activeLon) > 0.00001;
-      const bearingMoved = Math.abs(shortestAngleDelta(map.getBearing(), targetBearing)) > 0.8;
+        Math.abs(curCenter.lat - activeLat) > posDeadzone ||
+        Math.abs(curCenter.lng - activeLon) > posDeadzone;
+      const bearingMoved = Math.abs(shortestAngleDelta(map.getBearing(), targetBearing)) > 1.2;
       if (posMoved || bearingMoved) {
         map.easeTo({
           center: [activeLon, activeLat],

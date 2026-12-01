@@ -26,10 +26,11 @@ import {
   openAndroidHotspotSettings,
   openAndroidNetworkSettings,
   openAndroidWifiSettings,
+  openExternalMediaListenerSettingsDetailed,
   syncAndroidBrightness,
 } from './services/androidBridge';
 import { obdManager } from './services/obdService';
-import type { AlertItem, AppId, BuiltinAppId, CustomPidDef, Prefs, TripState, WeatherData, WidgetKind } from './types/launcher';
+import type { AlertItem, AppId, BuiltinAppId, CustomPidDef, Prefs, TripState, WeatherData } from './types/launcher';
 import { fmtDeg, fmtKm, fmtTime, fmtWind, getGreeting, getGreetingIconKey, hexLuminance } from './utils/format';
 import { launchQuickMapApp } from './utils/externalMaps';
 import { launchQuickMusicApp } from './utils/externalMusic';
@@ -249,6 +250,21 @@ export default function App() {
     root.style.setProperty('--ff', `'${ff}', 'DM Sans', system-ui, sans-serif`);
   }, [resolvedTheme, effectiveEffectsOff, prefs.acc, prefs.fs, prefs.ff]);
 
+  const hasFullscreenModal =
+    settingsOpen ||
+    telemetryOpen ||
+    appsOpen ||
+    roadTripOpen ||
+    tpmsOpen ||
+    pdfReportOpen ||
+    Boolean(activeDialog) ||
+    drivingOn ||
+    drivingTest;
+
+  useEffect(() => {
+    document.documentElement.dataset.modalOpen = hasFullscreenModal ? 'true' : 'false';
+  }, [hasFullscreenModal]);
+
   // Sync autoLowFps when user manually updates lastFps or switches back to auto
   useEffect(() => {
     if (prefs.lastFps != null) {
@@ -344,13 +360,31 @@ export default function App() {
           headingKalman.reset();
         }
 
-        setGpsPos({
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          heading: smoothGpsHeading,
-          live: true,
-          speedKmh: spdKmh,
-          ts: nowMs,
+        setGpsPos((prev) => {
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          if (
+            prev &&
+            prev.live &&
+            prev.speedKmh === 0 &&
+            spdKmh === 0 &&
+            Math.abs(prev.lat - lat) < 0.000018 &&
+            Math.abs(prev.lon - lon) < 0.000018 &&
+            (smoothGpsHeading == null ||
+              prev.heading == null ||
+              Math.abs(shortestAngleDiffDeg(prev.heading, smoothGpsHeading)) < 1.5) &&
+            nowMs - prev.ts < 3000
+          ) {
+            return prev;
+          }
+          return {
+            lat,
+            lon,
+            heading: smoothGpsHeading,
+            live: true,
+            speedKmh: spdKmh,
+            ts: nowMs,
+          };
         });
       },
       () => {
@@ -474,7 +508,11 @@ export default function App() {
     window.addEventListener('gmp-quota-exceeded', onGmpQuota);
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVis);
-    const statusTimer = isAndroidApk() ? setInterval(refreshAndroidStatus, 2000) : null;
+    const statusTimer = isAndroidApk()
+      ? setInterval(() => {
+          if (document.visibilityState === 'visible') refreshAndroidStatus();
+        }, 2000)
+      : null;
     return () => {
       webConn?.removeEventListener?.('change', updateWebNet);
       window.removeEventListener('online', onOn);
@@ -737,6 +775,40 @@ export default function App() {
   const refreshAndroidAppsList = useCallback(() => {
     setAndroidApps(getInstalledAndroidApps());
   }, []);
+
+  const settingsGpsCoords = useMemo(
+    () => (gpsPos ? { lat: gpsPos.lat, lon: gpsPos.lon } : null),
+    [gpsPos?.lat, gpsPos?.lon]
+  );
+
+  const handleCloseSettings = useCallback(() => {
+    setSettingsOpen(false);
+  }, []);
+
+  const handleRefreshWeatherManual = useCallback(() => {
+    refreshWeather(false);
+  }, [refreshWeather]);
+
+  const handleStartDrivingTest = useCallback(() => {
+    setDrivingTest(true);
+  }, []);
+
+  const handleGrantMediaAccess = useCallback(() => {
+    const res = openExternalMediaListenerSettingsDetailed();
+    if (!res.opened) {
+      audio.grantMediaAccess();
+      showToast('Перехват системного аудио доступен в Android APK', { sev: 'info' });
+      return;
+    }
+    if (res.usedFallback) {
+      showToast(
+        'В текущей сборке APK нет прямого перехода: откройте Настройки → Особые разрешения → Доступ к уведомлениям',
+        { sev: 'warn' }
+      );
+      return;
+    }
+    showToast('Включите AutoDash в «Особые разрешения → Доступ к уведомлениям»', { sev: 'info' });
+  }, [audio.grantMediaAccess, showToast]);
 
   const handleRunApp = (id: AppId) => {
     if (id === ('home' as unknown as AppId)) return;
@@ -1182,7 +1254,7 @@ export default function App() {
         const isAnyExpanded = mapExpanded || isMusicExpanded;
         return (
       <main
-        className={`cockpit-grid flex-1 min-h-0 grid grid-cols-1 ${
+        className={`cockpit-grid cockpit-underlay flex-1 min-h-0 grid grid-cols-1 ${
           isAnyExpanded ? 'grid-rows-[1fr_auto_auto]' : 'grid-rows-[auto_1fr]'
         } gap-3`}
       >
@@ -1232,13 +1304,10 @@ export default function App() {
                 onSeekRatio: audio.seekToRatio,
                 onPickFiles: () => audio.pickFiles(false),
                 onOpenSourceApp: audio.openSourceApp,
-                onGrantMediaAccess: () => {
-                  audio.grantMediaAccess();
-                  showToast('Включите «Перехват музыки и радио AutoDash» в настройках', { sev: 'info' });
-                },
+                onGrantMediaAccess: handleGrantMediaAccess,
                 getFrequencyData: audio.getFrequencyData,
               }}
-              onSelectWidget={(kind: WidgetKind, skin?: string) => {
+              onSelectWidget={(kind, skin) => {
                 if (kind !== 'music') setMusicExpanded(false);
                 updatePrefs((p) => ({
                   ...p,
@@ -1249,15 +1318,15 @@ export default function App() {
                   },
                 }));
               }}
-              onSelectChartPid={(chartPid) => {
+              onSelectChartPid={(chartPid) =>
                 updatePrefs((p) => ({
                   ...p,
                   wd: {
                     ...p.wd,
                     chartPid,
                   },
-                }));
-              }}
+                }))
+              }
               onResetTrip={() => {
                 const fresh: TripState = {
                   distanceKm: 0,
@@ -1505,19 +1574,16 @@ export default function App() {
           initialCat={settingsCat}
           gpsActive={!!gpsPos?.live}
           activeCity={activeCity}
-          gpsCoords={gpsPos ? { lat: gpsPos.lat, lon: gpsPos.lon } : null}
+          gpsCoords={settingsGpsCoords}
           androidApps={androidApps}
           androidAppsCount={androidApps.length}
           externalMedia={audio.externalState}
-          onClose={() => setSettingsOpen(false)}
+          onClose={handleCloseSettings}
           onUpdatePrefs={updatePrefs}
-          onRefreshWeather={() => refreshWeather(false)}
-          onStartDrivingTest={() => setDrivingTest(true)}
+          onRefreshWeather={handleRefreshWeatherManual}
+          onStartDrivingTest={handleStartDrivingTest}
           onRefreshAndroidApps={refreshAndroidAppsList}
-          onGrantMediaAccess={() => {
-            audio.grantMediaAccess();
-            showToast('Включите «Перехват музыки и радио AutoDash» в настройках', { sev: 'info' });
-          }}
+          onGrantMediaAccess={handleGrantMediaAccess}
           onToast={showToast}
         />
       )}

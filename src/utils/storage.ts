@@ -600,15 +600,76 @@ export function loadPrefs(): Prefs {
   }
 }
 
-export function savePrefs(p: Prefs): void {
-  try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
-  } catch {
-    // ignore quota errors
+let pendingPrefsWrite: Prefs | null = null;
+let prefsWriteTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingTripWrite: TripState | null = null;
+let tripWriteTimer: ReturnType<typeof setTimeout> | null = null;
+let flushListenersBound = false;
+
+export function flushPendingStorage(): void {
+  if (prefsWriteTimer !== null) {
+    clearTimeout(prefsWriteTimer);
+    prefsWriteTimer = null;
+  }
+  if (pendingPrefsWrite) {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(pendingPrefsWrite));
+    } catch {
+      // ignore quota errors
+    }
+    pendingPrefsWrite = null;
+  }
+  if (tripWriteTimer !== null) {
+    clearTimeout(tripWriteTimer);
+    tripWriteTimer = null;
+  }
+  if (pendingTripWrite) {
+    try {
+      localStorage.setItem(TRIP_KEY, JSON.stringify(pendingTripWrite));
+    } catch {
+      // ignore
+    }
+    pendingTripWrite = null;
   }
 }
 
+function ensureFlushListeners(): void {
+  if (flushListenersBound || typeof window === 'undefined') return;
+  flushListenersBound = true;
+  window.addEventListener('pagehide', flushPendingStorage);
+  window.addEventListener('beforeunload', flushPendingStorage);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingStorage();
+      }
+    });
+  }
+}
+
+export function savePrefs(p: Prefs, immediate = false): void {
+  ensureFlushListeners();
+  pendingPrefsWrite = p;
+  if (immediate) {
+    flushPendingStorage();
+    return;
+  }
+  if (prefsWriteTimer !== null) return;
+  prefsWriteTimer = setTimeout(() => {
+    prefsWriteTimer = null;
+    if (!pendingPrefsWrite) return;
+    const snapshot = pendingPrefsWrite;
+    pendingPrefsWrite = null;
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(snapshot));
+    } catch {
+      // ignore quota errors
+    }
+  }, 320);
+}
+
 export function loadTrip(): TripState {
+  if (pendingTripWrite) return pendingTripWrite;
   const def: TripState = {
     distanceKm: 0,
     durationSec: 0,
@@ -626,10 +687,23 @@ export function loadTrip(): TripState {
   }
 }
 
-export function saveTrip(t: TripState): void {
-  try {
-    localStorage.setItem(TRIP_KEY, JSON.stringify(t));
-  } catch {
-    // ignore
+export function saveTrip(t: TripState, immediate = false): void {
+  ensureFlushListeners();
+  pendingTripWrite = t;
+  if (immediate) {
+    flushPendingStorage();
+    return;
   }
+  if (tripWriteTimer !== null) return;
+  tripWriteTimer = setTimeout(() => {
+    tripWriteTimer = null;
+    if (!pendingTripWrite) return;
+    const snapshot = pendingTripWrite;
+    pendingTripWrite = null;
+    try {
+      localStorage.setItem(TRIP_KEY, JSON.stringify(snapshot));
+    } catch {
+      // ignore
+    }
+  }, 320);
 }

@@ -57,10 +57,11 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   type AndroidAppInfo,
   type ExternalMediaSessionState,
+  getAndroidMediaBridgeCapabilities,
   isAndroidApk,
   openAndroidHomeChooser,
   openAndroidSystemSettings,
-  openExternalMediaListenerSettings,
+  openExternalMediaListenerSettingsDetailed,
 } from '../services/androidBridge';
 import type {
   CityCoord,
@@ -182,7 +183,33 @@ interface SettingsModalProps {
   onToast: (msg: string, opts?: { sev?: 'bad' | 'warn' | 'ok' | 'info' }) => void;
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({
+const SETTINGS_CATS: { id: SettingsCategory; label: string; icon: React.ReactNode }[] = [
+  { id: 'view', label: 'Внешний вид', icon: <Palette className="w-4 h-4" /> },
+  { id: 'bar', label: 'Строка состояния', icon: <Bell className="w-4 h-4" /> },
+  { id: 'wx', label: 'Карта и погода', icon: <CloudSun className="w-4 h-4" /> },
+  { id: 'media', label: 'Музыка', icon: <Music className="w-4 h-4" /> },
+  { id: 'maint', label: 'Обслуживание', icon: <Car className="w-4 h-4" /> },
+  { id: 'safe', label: 'Безопасность', icon: <Shield className="w-4 h-4" /> },
+  { id: 'apk', label: 'Android и APK', icon: <Smartphone className="w-4 h-4" /> },
+];
+
+const ToggleRow: React.FC<{ label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }> =
+  React.memo(({ label, hint, checked, onChange }) => (
+    <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[var(--panel2)] cursor-pointer">
+      <div className="min-w-0">
+        <b className="block text-sm font-medium">{label}</b>
+        {hint && <small className="block text-xs text-[var(--muted)]">{hint}</small>}
+      </div>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="w-5 h-5 accent-[var(--blue)] shrink-0"
+      />
+    </label>
+  ));
+
+export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
   open,
   prefs,
   initialCat = 'view',
@@ -238,13 +265,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [fpsTesting, setFpsTesting] = useState(false);
   const pwa = usePWAInstall();
 
+  const wasOpenRef = useRef(open);
+
   const refreshOfflineStats = React.useCallback(() => {
     getOfflineTilesStats().then(setOfflineCacheStats);
     getOfflineCacheMeta().then(setOfflineCacheMeta);
   }, []);
 
   React.useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setCat(initialCat);
       setApiKeyInput(prefs.map.apiKey);
       setOsmOrsKeyInput(prefs.map.osmOrsApiKey);
@@ -252,8 +281,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setOsmTileKeyInput(prefs.map.osmTileApiKey);
       setMaintWizard(null);
       setSelectedCustomId(null);
-      refreshOfflineStats();
     }
+    wasOpenRef.current = open;
   }, [
     open,
     initialCat,
@@ -261,8 +290,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     prefs.map.osmOrsApiKey,
     prefs.map.osmCustomTileUrl,
     prefs.map.osmTileApiKey,
-    refreshOfflineStats,
   ]);
+
+  React.useEffect(() => {
+    if (!open || cat !== 'wx') return;
+    const t = setTimeout(() => {
+      refreshOfflineStats();
+    }, 120);
+    return () => clearTimeout(t);
+  }, [open, cat, refreshOfflineStats]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -419,36 +455,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onToast(draft.editingId ? `Обновлено: ${title}` : `Добавлено: ${title}`, { sev: 'ok' });
   };
 
-  const cats: { id: SettingsCategory; label: string; icon: React.ReactNode }[] = [
-    { id: 'view', label: 'Внешний вид', icon: <Palette className="w-4 h-4" /> },
-    { id: 'bar', label: 'Строка состояния', icon: <Bell className="w-4 h-4" /> },
-    { id: 'wx', label: 'Карта и погода', icon: <CloudSun className="w-4 h-4" /> },
-    { id: 'media', label: 'Музыка', icon: <Music className="w-4 h-4" /> },
-    { id: 'maint', label: 'Обслуживание', icon: <Car className="w-4 h-4" /> },
-    { id: 'safe', label: 'Безопасность', icon: <Shield className="w-4 h-4" /> },
-    { id: 'apk', label: 'Android и APK', icon: <Smartphone className="w-4 h-4" /> },
-  ];
+  const cats = SETTINGS_CATS;
   const apkActive = isAndroidApk();
-
-  const ToggleRow: React.FC<{ label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }> = ({
-    label,
-    hint,
-    checked,
-    onChange,
-  }) => (
-    <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[var(--panel2)] cursor-pointer">
-      <div className="min-w-0">
-        <b className="block text-sm font-medium">{label}</b>
-        {hint && <small className="block text-xs text-[var(--muted)]">{hint}</small>}
-      </div>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="w-5 h-5 accent-[var(--blue)] shrink-0"
-      />
-    </label>
-  );
 
   const activeCat = cats.find((x) => x.id === cat);
 
@@ -517,7 +525,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <h4 className="text-base font-semibold">{activeCat?.label}</h4>
             </div>
 
-            <div ref={contentScrollRef} className="flex-1 min-h-0 overflow-y-auto scroll-smooth p-4 md:p-6">
+            <div ref={contentScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6">
               <div className="max-w-3xl mx-auto space-y-4 pb-4">
             {cat === 'view' && (
               <>
@@ -704,7 +712,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             sev: res.low ? 'warn' : 'ok',
                           });
                         }}
-                        className="px-4 py-2.5 rounded-xl bg-[var(--field)] hover:brightness-110 border border-[var(--bd)] text-xs font-semibold uppercase tracking-wider transition-all disabled:opacity-60 shrink-0"
+                        className="px-4 py-2.5 rounded-xl bg-[var(--field)] hover:brightness-110 border border-[var(--bd)] text-xs font-semibold uppercase tracking-wider transition-colors disabled:opacity-60 shrink-0"
                       >
                         {fpsTesting ? 'Замер…' : 'Проверить'}
                       </button>
@@ -1926,28 +1934,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 : 'Запустите любой плеер или радио — трек появится в AutoDash автоматически.'}
                             </p>
                           </div>
-                        ) : (
-                          <div className="p-3 rounded-xl bg-[var(--warn)]/10 border border-[var(--warn)]/35 space-y-2.5">
-                            <p className="text-xs text-[var(--text)] leading-relaxed">
-                              Чтобы перехватывать названия треков, радиостанций, обложки и полную синхронизацию прогресса в Android APK, разрешите доступ к уведомлениям для AutoDash.
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const ok = onGrantMediaAccess
-                                  ? (onGrantMediaAccess(), true)
-                                  : openExternalMediaListenerSettings();
-                                if (ok) {
-                                  onToast('Включите «Перехват музыки и радио AutoDash»', { sev: 'info' });
-                                }
-                              }}
-                              className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-semibold flex items-center justify-center gap-1.5"
-                            >
-                              <Shield className="w-3.5 h-3.5" />
-                              Выдать доступ к уведомлениям
-                            </button>
-                          </div>
-                        )
+                        ) : (() => {
+                          const bridgeCaps = getAndroidMediaBridgeCapabilities();
+                          return (
+                            <div className="p-3 rounded-xl bg-[var(--warn)]/10 border border-[var(--warn)]/35 space-y-2.5">
+                              <p className="text-xs text-[var(--text)] leading-relaxed">
+                                Для перехвата музыки, радио и обложек нужен не обычный переключатель «Показывать уведомления», а системный доступ{' '}
+                                <b className="font-semibold">Особые разрешения → Доступ к уведомлениям</b> (NotificationListenerService) для AutoDash.
+                              </p>
+                              {(!bridgeCaps.hasGetActiveMediaState || !bridgeCaps.hasOpenMediaListenerSettings) && (
+                                <p className="text-[0.7rem] text-[var(--muted)] leading-relaxed">
+                                  В установленной нативной оболочке APK{' '}
+                                  {!bridgeCaps.hasGetActiveMediaState
+                                    ? 'отсутствует сервис перехвата медиасессий (getActiveMediaState / NotificationListenerService)'
+                                    : 'нет прямого вызова openMediaListenerSettings — кнопка открывает общие настройки приложения'}
+                                  . Выдача обычных уведомлений на экране «О приложении» перехват не включит.
+                                </p>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onGrantMediaAccess) {
+                                    onGrantMediaAccess();
+                                    return;
+                                  }
+                                  const res = openExternalMediaListenerSettingsDetailed();
+                                  if (res.opened) {
+                                    onToast(
+                                      res.usedFallback
+                                        ? 'В APK нет прямого перехода: откройте Настройки → Особые разрешения → Доступ к уведомлениям'
+                                        : 'Включите AutoDash в «Особые разрешения → Доступ к уведомлениям»',
+                                      { sev: res.usedFallback ? 'warn' : 'info' }
+                                    );
+                                  }
+                                }}
+                                className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-semibold flex items-center justify-center gap-1.5"
+                              >
+                                <Shield className="w-3.5 h-3.5" />
+                                Выдать доступ к уведомлениям
+                              </button>
+                            </div>
+                          );
+                        })()
                       ) : (
                         <p className="text-xs text-[var(--muted)] leading-relaxed">
                           В браузере/PWA перехват других приложений ограничен песочницей — работают локальные аудиофайлы и аппаратные кнопки медиа. В Android APK плеер перехватывает любые музыкальные и радио-приложения.
@@ -3389,4 +3417,4 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       })()}
     </div>
   );
-};
+});
