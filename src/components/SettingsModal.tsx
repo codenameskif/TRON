@@ -49,13 +49,13 @@ import {
   ThermometerSnowflake,
   Trash2,
   Upload,
+  Volume2,
   Wand2,
   Wifi,
   Wind,
   Wrench,
   X,
 } from 'lucide-react';
-import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   type AndroidAppInfo,
   type ExternalMediaSessionState,
@@ -115,6 +115,7 @@ import {
 } from '../utils/storage';
 import { DEFAULT_CITY, searchCities } from '../utils/weather';
 import { classifyFps, measureFps } from '../utils/perf';
+import { playSpeedLimitBeep, primeAlertAudio } from '../utils/soundAlert';
 import { MaintenanceIcon } from './MaintenanceIcon';
 import { getEnvGoogleMapsApiKey, isValidMapsApiKey } from './MapPanel';
 import { NumericInput } from './NumericInput';
@@ -219,7 +220,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
   activeCity,
   gpsCoords,
   androidApps = [],
-  androidAppsCount = 0,
   externalMedia,
   onClose,
   onUpdatePrefs,
@@ -266,7 +266,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
   const [fpsTesting, setFpsTesting] = useState(false);
-  const pwa = usePWAInstall();
 
   const wasOpenRef = useRef(open);
 
@@ -753,30 +752,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                     )}
                   </div>
                 </div>
-
-                {!pwa.isInstalled && (
-                  <div className="p-4 rounded-2xl bg-[var(--panel2)] flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <Smartphone className="w-5 h-5 text-[var(--blue)]" />
-                      <div>
-                        <b className="block text-sm">Установить как приложение (PWA)</b>
-                        <small className="text-xs text-[var(--muted)]">
-                          {pwa.isIOS
-                            ? 'В Safari нажмите «Поделиться» → «На экран Домой»'
-                            : 'Полноэкранный запуск без адресной строки и оффлайн-работа'}
-                        </small>
-                      </div>
-                    </div>
-                    {pwa.isInstallable && (
-                      <button
-                        onClick={() => pwa.install()}
-                        className="px-4 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-medium"
-                      >
-                        Установить
-                      </button>
-                    )}
-                  </div>
-                )}
               </>
             )}
 
@@ -2778,16 +2753,83 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                   />
                 </div>
 
+                <ToggleRow
+                  label="Оповещение о превышении скорости"
+                  hint={`Звуковой сигнал (beep) при превышении ${prefs.speedLimitKmh ?? 60} км/ч в режиме вождения`}
+                  checked={prefs.speedBeepOn !== false}
+                  onChange={(v) => {
+                    setField('speedBeepOn', v);
+                    if (v) {
+                      primeAlertAudio();
+                      playSpeedLimitBeep();
+                    }
+                  }}
+                />
+
+                <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="block text-sm font-medium">Порог скорости для оповещения</span>
+                      <small className="text-xs text-[var(--muted)]">
+                        При превышении этого значения в режиме вождения звучит сигнал
+                      </small>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <NumericInput
+                        value={prefs.speedLimitKmh ?? 60}
+                        min={20}
+                        max={220}
+                        fallback={60}
+                        ariaLabel="Порог скорости для оповещения (км/ч)"
+                        onCommit={(val) => setField('speedLimitKmh', val)}
+                        className="w-20 px-3 py-1.5 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm font-bold text-right tabular-nums"
+                      />
+                      <span className="text-xs text-[var(--muted)]">км/ч</span>
+                    </div>
+                  </div>
+
+                  <SegmentedSwitch
+                    ariaLabel="Быстрый выбор порога скорости"
+                    fullWidth
+                    value={prefs.speedLimitKmh ?? 60}
+                    onChange={(v) => setField('speedLimitKmh', Number(v))}
+                    options={[
+                      { value: 50, label: '50 км/ч' },
+                      { value: 60, label: '60 км/ч' },
+                      { value: 65, label: '65 км/ч' },
+                      { value: 70, label: '70 км/ч' },
+                    ]}
+                  />
+
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <span className="text-xs text-[var(--muted)]">
+                      Проверить громкость и тон сигнала (beep)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        primeAlertAudio();
+                        playSpeedLimitBeep();
+                      }}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-medium shrink-0"
+                    >
+                      <Volume2 className="w-4 h-4 shrink-0" />
+                      Проверить сигнал
+                    </button>
+                  </div>
+                </div>
+
                 <div className="p-4 rounded-2xl bg-[var(--panel2)] flex items-center justify-between gap-3">
                   <div>
                     <b className="block text-sm">Проверка режима вождения</b>
                     <small className="text-xs text-[var(--muted)]">
-                      Откроет экран движения; для выхода удерживайте «Я пассажир» 1.5 с
+                      Откроет экран движения; для выхода удерживайте «Снять блок» 1.5 с
                     </small>
                   </div>
                   <button
                     onClick={() => {
                       onClose();
+                      primeAlertAudio();
                       onStartDrivingTest();
                     }}
                     className="px-4 py-2.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-medium shrink-0"
@@ -2800,38 +2842,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
 
             {cat === 'apk' && (
               <>
-                <div className="p-4 rounded-2xl bg-[var(--panel2)] flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`w-3 h-3 rounded-full shrink-0 ${
-                        apkActive ? 'bg-[#35d66b]' : 'bg-[#f5b82e]'
-                      }`}
-                    />
-                    <div>
-                      <b className="block text-sm">
-                        {apkActive ? 'Нативный мост AndroidLauncher активен' : 'Запущено в браузере / PWA'}
-                      </b>
-                      <small className="text-xs text-[var(--muted)]">
-                        {apkActive
-                          ? `Доступно приложений Android: ${androidAppsCount}`
-                          : 'Соберите проект в APK-оболочку, чтобы запускать сторонние программы и заменить рабочий стол.'}
-                      </small>
-                    </div>
-                  </div>
-                  {apkActive && onRefreshAndroidApps && (
-                    <button
-                      onClick={() => {
-                        onRefreshAndroidApps();
-                        onToast('Список приложений обновлён', { sev: 'ok' });
-                      }}
-                      className="px-3.5 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-xs font-medium flex items-center gap-1.5"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      Обновить
-                    </button>
-                  )}
-                </div>
-
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     onClick={() => {
@@ -2860,27 +2870,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                       Быстрый переход в Wi-Fi, Bluetooth и параметры головного устройства.
                     </small>
                   </button>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-2.5">
-                  <b className="block text-sm font-semibold">Сборка Android APK (Home Launcher)</b>
-                  <ol className="text-xs text-[var(--muted)] space-y-1.5 list-decimal list-inside leading-relaxed">
-                    <li>
-                      Выполните <code className="px-1.5 py-0.5 rounded bg-[var(--field)] text-[var(--text)]">npm run build</code> — готовый веб-интерфейс соберётся в папку <code className="px-1.5 py-0.5 rounded bg-[var(--field)] text-[var(--text)]">dist/</code>.
-                    </li>
-                    <li>
-                      В проекте добавлена готовая папка <code className="px-1.5 py-0.5 rounded bg-[var(--field)] text-[var(--text)]">android-wrapper/</code> с <code className="px-1.5 py-0.5 rounded bg-[var(--field)] text-[var(--text)]">AndroidManifest.xml</code> (<code className="px-1 py-0.5 rounded bg-[var(--field)]">CATEGORY_HOME</code>, альбомная ориентация, полноэкранный режим без системного статус-бара) и <code className="px-1.5 py-0.5 rounded bg-[var(--field)] text-[var(--text)]">MainActivity.kt</code> (WebViewAssetLoader + мост <code className="px-1 py-0.5 rounded bg-[var(--field)]">AndroidLauncher</code>).
-                    </li>
-                    <li>
-                      Для сборки через GitHub добавлен workflow <code className="px-1.5 py-0.5 rounded bg-[var(--field)] text-[var(--text)]">.github/workflows/build-apk.yml</code>: после пуша или ручного запуска в разделе Actions готовый <code className="px-1.5 py-0.5 rounded bg-[var(--field)] text-[var(--text)]">AutoDash-debug.apk</code> доступен в артефактах сборки.
-                    </li>
-                    <li>
-                      При локальной сборке в Android Studio выполните <code className="px-1.5 py-0.5 rounded bg-[var(--field)] text-[var(--text)]">npm run build && npm run android:sync</code> и соберите APK.
-                    </li>
-                    <li>
-                      После установки на магнитолу нажмите кнопку «Домой» и выберите <b>AutoDash</b> всегда.
-                    </li>
-                  </ol>
                 </div>
               </>
             )}

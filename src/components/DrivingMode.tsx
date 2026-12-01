@@ -1,17 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Map as MapIcon,
-  Pause,
-  Phone,
-  Play,
   ShieldCheck,
-  SkipBack,
-  SkipForward,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import type { ObdStateSnapshot, TempUnit, TimeFormatMode, WeatherData } from '../types/launcher';
 import { convTemp, fmtDeg, fmtTime, tempUnitLabel } from '../utils/format';
+import { playSpeedLimitBeep, primeAlertAudio } from '../utils/soundAlert';
 import { getDrivingWeatherStatus, getWeatherView, weatherCodeToInfo } from '../utils/weather';
 import { WxIcon } from './WxIcon';
 
@@ -19,6 +16,8 @@ interface DrivingModeProps {
   open: boolean;
   isTest: boolean;
   speedKmh: number;
+  speedBeepOn: boolean;
+  speedLimitKmh: number;
   obd: ObdStateSnapshot;
   now: Date;
   tf: TimeFormatMode;
@@ -26,6 +25,8 @@ interface DrivingModeProps {
   wx: WeatherData | null;
   music: {
     playing: boolean;
+    muted: boolean;
+    onToggleMute: () => void;
     onTogglePlay: () => void;
     onPrev: () => void;
     onNext: () => void;
@@ -39,30 +40,75 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
   open,
   isTest,
   speedKmh,
+  speedBeepOn,
+  speedLimitKmh,
   obd,
   now,
   tf,
   wu,
   wx,
   music,
-  onOpenMap,
   onUnlockPassenger,
   onExitTest,
 }) => {
   const [holdPct, setHoldPct] = useState(0);
   const rafRef = useRef<number | null>(null);
   const startRef = useRef<number>(0);
+  const lastBeepAtRef = useRef<number>(0);
+  const wasOverLimitRef = useRef<boolean>(false);
+
+  const spd = Math.round(speedKmh);
+  const limit = Math.max(20, Math.round(speedLimitKmh || 60));
+  const isOverLimit = spd > limit;
 
   useEffect(() => {
-    if (!open) setHoldPct(0);
+    if (!open) {
+      setHoldPct(0);
+      wasOverLimitRef.current = false;
+    } else {
+      primeAlertAudio();
+    }
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, [open]);
 
-  if (!open) return null;
+  // Audible speed warning beep while in Driving Mode when speed exceeds configured limit
+  useEffect(() => {
+    if (!open || !speedBeepOn) {
+      wasOverLimitRef.current = false;
+      return;
+    }
 
-  const spd = Math.round(speedKmh);
+    if (!isOverLimit) {
+      if (spd <= limit - 2) {
+        wasOverLimitRef.current = false;
+      }
+      return;
+    }
+
+    const nowTs = Date.now();
+    const minCooldownMs = 4500;
+    if (!wasOverLimitRef.current && nowTs - lastBeepAtRef.current >= minCooldownMs) {
+      wasOverLimitRef.current = true;
+      lastBeepAtRef.current = nowTs;
+      playSpeedLimitBeep();
+    } else {
+      wasOverLimitRef.current = true;
+    }
+
+    const interval = setInterval(() => {
+      const ts = Date.now();
+      if (ts - lastBeepAtRef.current >= minCooldownMs) {
+        lastBeepAtRef.current = ts;
+        playSpeedLimitBeep();
+      }
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [open, speedBeepOn, isOverLimit, spd, limit]);
+
+  if (!open) return null;
   const rpm = obd.v.rpm != null && (obd.tx || obd.demo) ? Math.round(obd.v.rpm) : null;
   const tmpC = obd.v.tmp != null && (obd.tx || obd.demo) ? obd.v.tmp : null;
   const oilC = obd.v.oil != null && (obd.tx || obd.demo) ? obd.v.oil : null;
@@ -98,6 +144,7 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
 
   return (
     <div
+      onPointerDown={() => primeAlertAudio()}
       className="anim-backdrop fixed inset-0 z-50 bg-black text-white flex flex-col justify-between gap-2 p-3.5 sm:p-5 lg:p-6 select-none overflow-hidden"
       role="dialog"
       aria-modal="true"
@@ -141,30 +188,30 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
 
       {/* Top Strip: Clock + Weather & Road Conditions + Unlock Controls */}
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 shrink-0">
-        <div className="flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-1.5 min-w-0">
-          <span className="text-4xl sm:text-5xl font-semibold tabular-nums tracking-tight leading-none">
+        <div className="flex flex-wrap items-center gap-x-3.5 sm:gap-x-4 gap-y-1.5 min-w-0">
+          <span className="text-lg sm:text-xl font-bold tabular-nums tracking-tight leading-none">
             {fmtTime(now, tf)}
           </span>
 
           {wxView && wxInfo && wxStatus && (
-            <div className="flex flex-wrap items-center gap-x-3.5 sm:gap-x-4 gap-y-1 min-w-0">
-              <div className="flex items-baseline gap-2">
-                <WxIcon kind={wxInfo[0]} className="w-7 h-7 sm:w-8 sm:h-8 self-center shrink-0" />
-                <span className="text-2xl sm:text-3xl font-bold tabular-nums leading-none">
+            <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-3.5 gap-y-1.5 min-w-0">
+              <div className="flex items-center gap-1.5">
+                <WxIcon kind={wxInfo[0]} className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
+                <span className="text-lg sm:text-xl font-bold tabular-nums leading-none">
                   {fmtDeg(wxView.cur.t, wu, true)}
                 </span>
-                <span className="text-base sm:text-lg text-white/80 font-normal">
+                <span className="text-lg sm:text-xl text-white/80 font-normal leading-none">
                   {wxStatus.condition}
                 </span>
               </div>
 
               {wxStatus.roadAlert && (
                 <div
-                  className={`flex items-center gap-1.5 text-sm sm:text-base font-semibold ${
+                  className={`flex items-center gap-1.5 text-lg sm:text-xl font-semibold leading-none ${
                     wxStatus.sev === 'bad' ? 'text-[#ff7b7e]' : 'text-[#ffc864]'
                   }`}
                 >
-                  <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                  <AlertTriangle className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
                   <span>{wxStatus.roadAlert}</span>
                 </div>
               )}
@@ -205,7 +252,11 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
       <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center">
         {/* Center Speed & Telemetry */}
         <div className="flex flex-col items-center justify-center gap-2 sm:gap-3 px-4 sm:px-8 w-full">
-          <div className="text-[clamp(5.25rem,min(18vw,25vh),12rem)] font-medium leading-none tracking-tight tabular-nums">
+          <div
+            className={`text-[clamp(5.25rem,min(18vw,25vh),12rem)] font-extralight leading-none tracking-tight tabular-nums transition-colors duration-200 ${
+              isOverLimit ? 'text-[#ff4545]' : 'text-white'
+            }`}
+          >
             {spd}
           </div>
           <div className="text-base sm:text-lg md:text-xl uppercase tracking-[0.28em] text-white/70 font-medium">
@@ -253,62 +304,40 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
         </div>
       </div>
 
-      {/* Bottom Minimalist Driving Dock: Transport Controls Only + Map & Phone */}
-      <div className="relative z-10 flex justify-center shrink-0">
-        <div className="w-full max-w-2xl rounded-[1.85rem] bg-[#141720]/95 border border-white/12 shadow-[0_14px_44px_rgba(0,0,0,0.6)] p-2.5 sm:p-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3.5">
-          {/* Audio Transport Controls Only (no distracting text/seekbar) */}
-          <div className="flex items-center justify-center gap-2 sm:gap-2.5 flex-1 sm:flex-none">
-            <button
-              type="button"
-              onClick={music.onPrev}
-              aria-label="Предыдущий трек"
-              className="w-14 h-14 sm:w-16 sm:h-15 grid place-items-center rounded-2xl bg-white/[0.08] hover:bg-white/15 active:scale-95 transition"
-            >
-              <SkipBack className="w-6 h-6 sm:w-7 sm:h-7 fill-current" />
-            </button>
-            <button
-              type="button"
-              onClick={music.onTogglePlay}
-              aria-label={music.playing ? 'Пауза' : 'Играть'}
-              className="w-16 h-14 sm:w-20 sm:h-15 grid place-items-center rounded-2xl bg-[var(--blue)] text-[var(--onb)] shadow-[0_4px_20px_rgba(46,123,255,0.42)] hover:brightness-110 active:scale-95 transition"
-            >
-              {music.playing ? (
-                <Pause className="w-7 h-7 sm:w-8 sm:h-8 fill-current" />
-              ) : (
-                <Play className="w-7 h-7 sm:w-8 sm:h-8 fill-current ml-0.5" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={music.onNext}
-              aria-label="Следующий трек"
-              className="w-14 h-14 sm:w-16 sm:h-15 grid place-items-center rounded-2xl bg-white/[0.08] hover:bg-white/15 active:scale-95 transition"
-            >
-              <SkipForward className="w-6 h-6 sm:w-7 sm:h-7 fill-current" />
-            </button>
-          </div>
-
-          <div className="hidden sm:block w-px h-10 bg-white/12 shrink-0" />
-
-          {/* Quick Actions: Map & Phone */}
-          <div className="flex items-center gap-2.5 flex-1 sm:flex-1 justify-end">
-            <button
-              type="button"
-              onClick={onOpenMap}
-              className="flex-1 h-14 sm:h-15 px-4 sm:px-6 rounded-2xl bg-white/[0.08] hover:bg-white/15 border border-white/12 active:scale-[0.97] flex items-center justify-center gap-2.5 text-base sm:text-lg font-bold transition whitespace-nowrap"
-            >
-              <MapIcon className="w-6 h-6 text-[var(--blue)] shrink-0" />
-              <span>Карта</span>
-            </button>
-            <a
-              href="tel:"
-              className="flex-1 h-14 sm:h-15 px-4 sm:px-6 rounded-2xl bg-white/[0.08] hover:bg-white/15 border border-white/12 active:scale-[0.97] flex items-center justify-center gap-2.5 text-base sm:text-lg font-bold transition whitespace-nowrap"
-            >
-              <Phone className="w-6 h-6 text-[#35d66b] shrink-0" />
-              <span>Телефон</span>
-            </a>
-          </div>
-        </div>
+      {/* Bottom Left: Sound Mute Toggle */}
+      <div className="relative z-10 flex items-center justify-start shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            if (music.playing || music.muted) {
+              music.onToggleMute();
+            }
+          }}
+          aria-pressed={music.muted}
+          aria-label={music.muted ? 'Включить звук' : 'Выключить звук'}
+          title={
+            music.playing
+              ? music.muted
+                ? 'Включить звук музыки'
+                : 'Выключить звук музыки'
+              : music.muted
+              ? 'Звук выключен (нажмите, чтобы включить)'
+              : 'Звук (работает при воспроизведении музыки)'
+          }
+          className={`w-14 h-14 sm:w-16 sm:h-16 grid place-items-center rounded-2xl transition active:scale-95 ${
+            music.muted
+              ? 'bg-[#ff5a5f]/15 text-[#ff7b7e] hover:bg-[#ff5a5f]/25'
+              : music.playing
+              ? 'bg-transparent text-white hover:bg-white/10'
+              : 'bg-transparent text-white/50 hover:bg-white/10'
+          }`}
+        >
+          {music.muted ? (
+            <VolumeX className="w-8 h-8 sm:w-9 sm:h-9" />
+          ) : (
+            <Volume2 className="w-8 h-8 sm:w-9 sm:h-9" />
+          )}
+        </button>
       </div>
     </div>
   );

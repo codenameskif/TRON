@@ -1,10 +1,21 @@
 import React from 'react';
 import { CheckCircle2, Flame } from 'lucide-react';
-import type { MaintenanceConfig, MaintenanceIconId, TempUnit, WeatherData } from '../types/launcher';
+import type { AlertItem, MaintenanceConfig, MaintenanceIconId, TempUnit, WeatherData } from '../types/launcher';
 import { convTemp, fmtKm, tempUnitLabel } from '../utils/format';
 import { evaluateCustomMaintenanceItem } from '../utils/maintenance';
 import { getTireInfo } from '../utils/weather';
 import { MaintenanceIcon } from './MaintenanceIcon';
+import { AlertMessageIcon } from './NotificationTicker';
+
+export interface BlockBannerItem {
+  id: number;
+  sev: 'bad' | 'warn' | 'ok' | 'info';
+  ic: string;
+  title: string;
+  sub?: string;
+  targetAlert?: AlertItem;
+  target?: 'alerts' | 'telemetry' | 'wx' | 'maint';
+}
 
 interface MaintenanceCardProps {
   m: MaintenanceConfig;
@@ -12,6 +23,8 @@ interface MaintenanceCardProps {
   wu: TempUnit;
   warmupState: 'idle' | 'warm' | 'done';
   warmupTempC: number | null;
+  banner?: BlockBannerItem | null;
+  onBannerClick?: () => void;
   onDismissWarmup: () => void;
   onOpenOil: () => void;
   onOpenSvc: () => void;
@@ -33,12 +46,32 @@ interface MaintSlotItem {
   onClick: () => void;
 }
 
+const SHORTCUT_OK_COLORS = ['#2e7bff', '#8b5cf6', '#22b8e8', '#35d66b'];
+
+function getMaintenanceAccent(slot: MaintSlotItem): string {
+  if (slot.sev === 'bad') return '#ff5a5f';
+  if (slot.sev === 'warn') return '#f5b82e';
+  return SHORTCUT_OK_COLORS[slot.defaultRank % SHORTCUT_OK_COLORS.length];
+}
+
+function getBannerAccent(banner: BlockBannerItem): string {
+  if (banner.sev === 'bad') return '#ff5a5f';
+  if (banner.sev === 'warn') return '#f5b82e';
+  if (banner.ic === 'greeting-morning' || banner.ic === 'greeting-day') return '#f5b82e';
+  if (banner.ic === 'greeting-evening') return '#8b5cf6';
+  if (banner.ic === 'greeting-night') return '#2e7bff';
+  if (banner.sev === 'ok') return '#35d66b';
+  return '#2e7bff';
+}
+
 export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
   m,
   wx,
   wu,
   warmupState,
   warmupTempC,
+  banner,
+  onBannerClick,
   onDismissWarmup,
   onOpenOil,
   onOpenSvc,
@@ -136,108 +169,77 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
         .slice(0, 2)
     : [oilSlot, svcSlot];
 
+  const isBannerActive = Boolean(banner);
   const isWarmupActive = warmupState !== 'idle';
+  const showWarmupOverlay = isWarmupActive && !isBannerActive;
+  const showCards = !isWarmupActive && !isBannerActive;
   const warmupDone = warmupState === 'done';
   const warmupPct =
     warmupDone || warmupTempC === null ? 100 : Math.max(0, Math.min(100, (warmupTempC / 80) * 100));
   const clipRight = `${(100 - warmupPct).toFixed(1)}%`;
+  const bannerAccent = banner ? getBannerAccent(banner) : '#2e7bff';
 
   return (
     <div
-      className="panel-surface anim-slide-up anim-delay-1 relative flex items-center gap-2 p-2 min-h-[76px] overflow-hidden shrink-0"
+      className="panel-surface anim-slide-up anim-delay-1 relative flex items-center gap-2 p-2 min-h-[74px] overflow-hidden shrink-0"
       role="group"
-      aria-label="Обслуживание"
+      aria-label="Обслуживание и уведомления"
     >
       <div
-        aria-hidden={isWarmupActive}
+        aria-hidden={!showCards}
         className={`flex items-center gap-2 w-full transition-[opacity,transform] duration-300 ${
-          isWarmupActive ? 'opacity-0 -translate-y-4 pointer-events-none' : 'opacity-100 translate-y-0'
+          showCards ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-4 pointer-events-none'
         }`}
       >
         {visibleSlots.map((slot) => {
-          const color =
-            slot.sev === 'bad' ? '#ff5a5f' : slot.sev === 'warn' ? '#f0a030' : 'var(--blue)';
+          const accent = getMaintenanceAccent(slot);
           const pctClamped = Math.min(100, Math.max(0, slot.pct));
-          const cardBg = `linear-gradient(135deg, color-mix(in srgb, ${color} 11%, var(--panel2)), color-mix(in srgb, ${color} 3%, var(--panel2)))`;
 
           return (
             <button
               key={slot.key}
+              type="button"
               onClick={slot.onClick}
               title={slot.title}
-              aria-label={slot.ariaLabel}
-              tabIndex={isWarmupActive ? -1 : 0}
-              style={{
-                background: cardBg,
-              }}
-              className="anim-widget-enter relative flex-1 min-w-0 flex items-center gap-3 px-3.5 py-2 min-h-[62px] rounded-2xl hover:brightness-110 active:scale-[0.985] transition-transform duration-200"
+              aria-label={`${slot.ariaLabel}: ${slot.valueText}`}
+              tabIndex={showCards ? 0 : -1}
+              className="anim-widget-enter group relative flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 min-h-[58px] rounded-xl bg-[var(--panel2)] text-[var(--text)] hover:brightness-105 active:scale-95 transition-all"
             >
-              <div className="relative w-11 h-11 shrink-0">
-                <svg className="w-full h-full -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
-                  <circle
-                    cx="22"
-                    cy="22"
-                    r="18.5"
-                    fill="none"
-                    stroke="var(--track)"
-                    strokeWidth="3.5"
-                    pathLength={100}
-                  />
-                  <circle
-                    cx="22"
-                    cy="22"
-                    r="18.5"
-                    fill="none"
-                    stroke={color}
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                    pathLength={100}
-                    strokeDasharray={`${pctClamped.toFixed(1)} 100`}
-                    className="transition-all duration-500"
-                  />
-                </svg>
-                <MaintenanceIcon
-                  icon={slot.icon}
-                  className="w-[18px] h-[18px] absolute inset-0 m-auto transition-colors duration-300"
-                  style={{ color }}
-                />
-              </div>
+              <span
+                aria-hidden="true"
+                className="w-11 h-11 rounded-xl grid place-items-center shrink-0 transition-colors"
+                style={{
+                  backgroundColor: `${accent}22`,
+                  color: accent,
+                }}
+              >
+                <MaintenanceIcon icon={slot.icon} className="w-[22px] h-[22px]" />
+              </span>
 
-              <div className="flex flex-col flex-1 text-left min-w-0 leading-tight gap-1">
-                <div className="flex items-center justify-between gap-1.5 min-w-0">
-                  <span className="text-[0.6875rem] uppercase tracking-wider font-medium text-[var(--muted)] truncate">
-                    {slot.label}
-                  </span>
-                  {slot.subRightText && (
-                    <span
-                      key={slot.subRightText}
-                      className="anim-data-fade text-[0.6875rem] font-semibold tabular-nums shrink-0"
-                      style={{ color: slot.sev !== 'ok' ? color : 'var(--muted)' }}
-                    >
-                      {slot.subRightText}
-                    </span>
-                  )}
-                </div>
-                <b
+              <div className="flex-1 min-w-0 text-left">
+                <b className="block text-[0.8125rem] md:text-[0.9375rem] font-semibold leading-tight truncate">
+                  {slot.label}
+                </b>
+                <span
                   key={slot.valueText}
-                  className="anim-data-fade text-base md:text-lg font-semibold tabular-nums truncate"
-                  style={slot.sev === 'bad' ? { color: '#ff5a5f' } : undefined}
+                  className="anim-data-fade block text-xs md:text-[0.8125rem] leading-tight truncate mt-0.5 tabular-nums font-medium"
+                  style={{ color: slot.sev !== 'ok' ? accent : 'var(--muted)' }}
                 >
                   {slot.valueText}
-                </b>
+                </span>
                 <div
                   role="progressbar"
                   aria-label={slot.label}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={Math.round(pctClamped)}
-                  className="w-full h-1.5 rounded-full bg-[var(--track)] overflow-hidden"
+                  className="mt-1.5 w-full h-[2.5px] rounded-full bg-[var(--track)] overflow-hidden"
                 >
                   <div
                     className="h-full rounded-full transition-[width,background-color] duration-300"
                     style={{
                       width: `${pctClamped.toFixed(1)}%`,
-                      backgroundColor: color,
+                      backgroundColor: accent,
                     }}
                   />
                 </div>
@@ -249,13 +251,14 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
 
       {/* Engine Warm-up Thermal Overlay */}
       <button
+        type="button"
         onClick={onDismissWarmup}
-        aria-hidden={!isWarmupActive}
-        tabIndex={isWarmupActive ? 0 : -1}
+        aria-hidden={!showWarmupOverlay}
+        tabIndex={showWarmupOverlay ? 0 : -1}
         aria-label="Прогрев двигателя. Нажмите, чтобы скрыть"
         className={`absolute inset-1.5 z-10 rounded-xl overflow-hidden flex items-center gap-3 px-4 text-white bg-[#1f2a47] transition-all duration-300 ${
           warmupDone ? 'wrm-shine' : ''
-        } ${isWarmupActive ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-4 pointer-events-none'}`}
+        } ${showWarmupOverlay ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-4 pointer-events-none'}`}
       >
         <div
           className="absolute inset-0 transition-all duration-700"
@@ -287,6 +290,48 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
         )}
         {!warmupDone && (
           <span className="relative z-10 ml-auto text-xs tracking-wider text-white/75 uppercase">Двигатель</span>
+        )}
+      </button>
+
+      {/* Briefing / Alerts / Road Status Banner Overlay */}
+      <button
+        type="button"
+        onClick={onBannerClick}
+        aria-hidden={!isBannerActive}
+        tabIndex={isBannerActive ? 0 : -1}
+        aria-live="polite"
+        aria-label={banner ? `${banner.title}${banner.sub ? `: ${banner.sub}` : ''}` : undefined}
+        className={`absolute inset-2 z-20 rounded-xl bg-[var(--panel2)] flex items-center px-3 py-2 text-left hover:brightness-105 active:scale-[0.99] transition-all duration-300 ${
+          isBannerActive ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-4 pointer-events-none'
+        }`}
+      >
+        {banner && (
+          <div key={banner.id} className="anim-widget-enter flex items-center gap-3 w-full min-w-0">
+            <span
+              aria-hidden="true"
+              className="w-11 h-11 rounded-xl grid place-items-center shrink-0 transition-colors"
+              style={{
+                backgroundColor: `${bannerAccent}22`,
+                color: bannerAccent,
+              }}
+            >
+              <AlertMessageIcon ic={banner.ic} className="w-[22px] h-[22px]" />
+            </span>
+
+            <div className="flex-1 min-w-0 text-left">
+              <b
+                className="block text-[0.9375rem] md:text-base font-semibold leading-tight truncate"
+                style={{ color: banner.sev === 'bad' ? bannerAccent : 'var(--text)' }}
+              >
+                {banner.title}
+              </b>
+              {banner.sub && (
+                <span className="block text-[0.8125rem] md:text-sm leading-tight truncate mt-0.5 text-[var(--muted)]">
+                  {banner.sub}
+                </span>
+              )}
+            </div>
+          </div>
         )}
       </button>
     </div>

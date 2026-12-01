@@ -23,40 +23,41 @@ export const MaintenanceIcon: React.FC<{
   icon: MaintenanceIconId;
   className?: string;
   style?: React.CSSProperties;
-}> = ({ icon, className = 'w-5 h-5', style }) => {
+  strokeWidth?: number;
+}> = ({ icon, className = 'w-5 h-5', style, strokeWidth }) => {
   switch (icon) {
     case 'filter':
-      return <Filter className={className} style={style} />;
+      return <Filter className={className} style={style} strokeWidth={strokeWidth} />;
     case 'fuel':
-      return <Fuel className={className} style={style} />;
+      return <Fuel className={className} style={style} strokeWidth={strokeWidth} />;
     case 'flame':
-      return <Flame className={className} style={style} />;
+      return <Flame className={className} style={style} strokeWidth={strokeWidth} />;
     case 'disc':
-      return <Disc className={className} style={style} />;
+      return <Disc className={className} style={style} strokeWidth={strokeWidth} />;
     case 'droplets':
-      return <Droplets className={className} style={style} />;
+      return <Droplets className={className} style={style} strokeWidth={strokeWidth} />;
     case 'snowflake':
-      return <Snowflake className={className} style={style} />;
+      return <Snowflake className={className} style={style} strokeWidth={strokeWidth} />;
     case 'cog':
-      return <Cog className={className} style={style} />;
+      return <Cog className={className} style={style} strokeWidth={strokeWidth} />;
     case 'battery':
-      return <BatteryCharging className={className} style={style} />;
+      return <BatteryCharging className={className} style={style} strokeWidth={strokeWidth} />;
     case 'wind':
-      return <Wind className={className} style={style} />;
+      return <Wind className={className} style={style} strokeWidth={strokeWidth} />;
     case 'shield':
-      return <ShieldCheck className={className} style={style} />;
+      return <ShieldCheck className={className} style={style} strokeWidth={strokeWidth} />;
     case 'clipboard':
-      return <ClipboardCheck className={className} style={style} />;
+      return <ClipboardCheck className={className} style={style} strokeWidth={strokeWidth} />;
     case 'car':
-      return <Car className={className} style={style} />;
+      return <Car className={className} style={style} strokeWidth={strokeWidth} />;
     case 'gauge':
-      return <Gauge className={className} style={style} />;
+      return <Gauge className={className} style={style} strokeWidth={strokeWidth} />;
     case 'zap':
-      return <Zap className={className} style={style} />;
+      return <Zap className={className} style={style} strokeWidth={strokeWidth} />;
     case 'sparkles':
-      return <Sparkles className={className} style={style} />;
+      return <Sparkles className={className} style={style} strokeWidth={strokeWidth} />;
     case 'wrench':
     default:
-      return <Wrench className={className} style={style} />;
+      return <Wrench className={className} style={style} strokeWidth={strokeWidth} />;
   }
 };

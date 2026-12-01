@@ -209,11 +209,6 @@ select:focus-visible {
   color: #ffffff;
 }
 
-/* Fuel level transition (no infinite wave loop) */
-.wfl {
-  transition: transform 0.65s cubic-bezier(0.3, 0.9, 0.4, 1);
-}
-
 /* Warmup shine */
 @keyframes wrmShine {
   0% { opacity: 1; transform: translateX(-120%); }

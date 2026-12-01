@@ -360,6 +360,8 @@ export function createDefaultPrefs(): Prefs {
     ff: 'oswald',
     drv: 1,
     drvT: 20,
+    speedBeepOn: true,
+    speedLimitKmh: 60,
     dock: DOCK_DEFAULT.slice(),
     tf: 'auto',
     st: normalizeStatusBarConfig(),
@@ -564,6 +566,11 @@ export function loadPrefs(): Prefs {
     merged.dock = normalizeDock(merged.dock);
     merged.drv = merged.drv ? 1 : 0;
     if (![20, 30, 40].includes(merged.drvT)) merged.drvT = 20;
+    merged.speedBeepOn = parsed.speedBeepOn !== undefined ? Boolean(parsed.speedBeepOn) : true;
+    merged.speedLimitKmh =
+      typeof parsed.speedLimitKmh === 'number' && Number.isFinite(parsed.speedLimitKmh)
+        ? Math.min(220, Math.max(20, Math.round(parsed.speedLimitKmh)))
+        : 60;
     if (!['auto', '24', '12'].includes(merged.tf)) merged.tf = 'auto';
     merged.wu = merged.wu === 'f' ? 'f' : 'c';
     merged.tankLiters = Math.min(200, Math.max(20, Number(merged.tankLiters) || 55));

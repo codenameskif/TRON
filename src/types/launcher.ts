@@ -235,6 +235,8 @@ export interface Prefs {
   ff: FontFamilyKey;
   drv: number; // 0 | 1
   drvT: 20 | 30 | 40;
+  speedBeepOn: boolean;
+  speedLimitKmh: number;
   dock: (AppId | null)[];
   tf: TimeFormatMode;
   st: StatusBarConfig;

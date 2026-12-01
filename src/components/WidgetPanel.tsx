@@ -6,7 +6,6 @@ import {
   ExternalLink,
   FileText,
   FolderOpen,
-  Fuel,
   LayoutGrid,
   Leaf,
   Maximize2,
@@ -185,30 +184,64 @@ const SpeedRuler: React.FC<{ speed: number }> = ({ speed }) => {
   );
 };
 
-const FuelTankWave: React.FC<{ fuelPct: number | null }> = ({ fuelPct }) => {
+interface FuelStatusCardProps {
+  fuelPct: number | null;
+  tankLiters: number;
+  avgConsL100: number | null;
+  lblCls: string;
+  compact?: boolean;
+}
+
+const FuelStatusCard: React.FC<FuelStatusCardProps> = ({
+  fuelPct,
+  tankLiters,
+  avgConsL100,
+  lblCls,
+  compact = false,
+}) => {
   const clamped = fuelPct !== null ? Math.max(0, Math.min(100, fuelPct)) : null;
-  const offsetY = (100 * (1 - (clamped ?? 0) / 100)).toFixed(1);
+  const pctRounded = clamped !== null ? Math.round(clamped) : null;
+  const litersLeft = clamped !== null ? (tankLiters * clamped) / 100 : null;
+  const rangeKm =
+    litersLeft !== null
+      ? Math.round((litersLeft / Math.max(4, avgConsL100 ?? 8.5)) * 100)
+      : null;
+  const rangeText = rangeKm !== null ? `${rangeKm} км` : '— км';
+  const isCritical = clamped !== null && clamped < 15;
+  const pctText = pctRounded !== null ? String(pctRounded) : '—';
 
   return (
-    <span className="relative flex-1 min-h-[2.6rem] mt-1 block rounded-xl overflow-hidden isolate bg-[var(--track)]">
-      <svg
-        viewBox="0 0 200 100"
-        preserveAspectRatio="none"
-        role="img"
-        aria-label="Уровень топлива"
-        className="wfuel absolute inset-0 w-full h-full block"
+    <>
+      <div className="relative flex items-start justify-between gap-2 w-full">
+        <small className={`text-[var(--muted)] ${lblCls}`}>Топливо</small>
+        <div className="text-right shrink-0 leading-tight">
+          <small className={`block text-[var(--muted)] ${lblCls}`}>Запас хода</small>
+          <b
+            className={`block font-medium text-[var(--text)] tabular-nums mt-0.5 ${
+              compact ? 'text-xs md:text-sm' : 'text-sm md:text-base'
+            }`}
+          >
+            {rangeText}
+          </b>
+        </div>
+      </div>
+
+      <b
+        key={pctText}
+        className={`anim-data-fade relative mt-auto font-medium tabular-nums leading-none ${
+          compact ? 'text-[1.75rem] md:text-[2rem]' : 'text-[2.15rem] md:text-[2.65rem]'
+        } ${isCritical ? 'text-[var(--warm)]' : 'text-[var(--text)]'}`}
       >
-        <g className="wfl" style={{ transform: `translateY(${offsetY}px)` }}>
-          <path d="M0 0Q50 -9 100 0T200 0V260H0Z" fill="#f5a623" />
-        </g>
-      </svg>
-      <span
-        className="absolute inset-0 grid place-items-center text-xl md:text-2xl font-bold text-[var(--text)] tabular-nums pointer-events-none"
-        style={{ textShadow: '0 1px 3px rgba(0, 0, 0, 0.35)' }}
-      >
-        {clamped !== null ? `${Math.round(clamped)}%` : '—'}
-      </span>
-    </span>
+        <span>{pctText}</span>
+        <small
+          className={`${
+            compact ? 'text-xs md:text-sm' : 'text-sm md:text-base'
+          } font-normal text-[var(--muted)] ml-0.5`}
+        >
+          %
+        </small>
+      </b>
+    </>
   );
 };
 
@@ -1292,6 +1325,8 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
       </button>
     ) : undefined;
 
+    const avgCons = trip.distanceKm > 0.3 && trip.fuelUsedL > 0 ? (trip.fuelUsedL / trip.distanceKm) * 100 : null;
+
     return (
       <div className="flex-1 min-h-0 flex flex-col gap-2">
         {renderHeader('Состояние авто', pdfBtn)}
@@ -1314,14 +1349,19 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             <SpeedRuler speed={smoothSpeed} />
           </button>
 
-          {/* Tile 2: Fuel with animated orange wave */}
+          {/* Tile 2: Fuel status card */}
           <button
             type="button"
             onClick={onOpenTelemetry}
             className={`relative overflow-hidden rounded-2xl bg-[var(--panel2)] ${padCls} flex flex-col justify-start text-left hover:brightness-105 transition`}
           >
-            <small className={`relative text-[var(--muted)] ${lblCls}`}>Топливо</small>
-            <FuelTankWave fuelPct={fuelPct} />
+            <FuelStatusCard
+              fuelPct={fuelPct}
+              tankLiters={prefs.tankLiters}
+              avgConsL100={avgCons}
+              lblCls={lblCls}
+              compact={isSix}
+            />
           </button>
 
           {/* Tiles 3..6: Sparkline area charts behind bold values */}
