@@ -127,6 +127,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         configureWebView()
+        MediaSessionBridge.init(this)
         requestRuntimePermissionsIfNeeded()
         registerSignalStrengthMonitor()
 
@@ -144,6 +145,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         applyImmersiveFullscreen()
+        MediaSessionBridge.onResume(this)
         webView.onResume()
     }
 
@@ -154,6 +156,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         unregisterSignalStrengthMonitor()
+        MediaSessionBridge.stop()
         super.onDestroy()
     }
 
@@ -668,6 +671,25 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getAppVersion(): String = BuildConfig.VERSION_NAME
+        @JavascriptInterface
+        fun getActiveMediaState(): String =
+            MediaSessionBridge.getActiveMediaStateJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun controlActiveMedia(action: String): Boolean =
+            MediaSessionBridge.control(this@MainActivity, action)
+
+        @JavascriptInterface
+        fun seekActiveMedia(positionSec: Double): Boolean =
+            MediaSessionBridge.seekTo(positionSec)
+
+        @JavascriptInterface
+        fun openActiveMediaApp(): Boolean =
+            MediaSessionBridge.openActiveApp(this@MainActivity)
+
+        @JavascriptInterface
+        fun openMediaListenerSettings(): Boolean =
+            MediaSessionBridge.openNotificationListenerSettings(this@MainActivity)
 
         private fun openSettingsAction(primary: String, fallback: String? = null): Boolean {
             return try {
