@@ -30,7 +30,7 @@ import {
   syncAndroidBrightness,
 } from './services/androidBridge';
 import { obdManager } from './services/obdService';
-import type { AlertItem, AppId, BuiltinAppId, CustomPidDef, ObdEventLogEntry, ObdThresholdKey, Prefs, TripState, WeatherData } from './types/launcher';
+import type { AlertItem, AppId, BuiltinAppId, CityCoord, CustomPidDef, ObdEventLogEntry, ObdThresholdKey, Prefs, TripState, WeatherData } from './types/launcher';
 import { fmtDeg, fmtKm, fmtTime, fmtWind, getGreeting, getGreetingIconKey, hexLuminance } from './utils/format';
 import { launchQuickMapApp } from './utils/externalMaps';
 import { launchQuickMusicApp } from './utils/externalMusic';
@@ -51,12 +51,14 @@ import {
   DEFAULT_CITY,
   WX_CACHE_KEY,
   fetchOpenMeteo,
+  getCachedGpsCity,
   getCachedWeather,
   getDrivingWeatherStatus,
   getTireInfo,
   getWeatherDayNightInfo,
   getWeatherView,
   getWeatherWarnings,
+  resolveCityFromCoords,
 } from './utils/weather';
 
 interface WarmupState {
@@ -348,22 +350,21 @@ export default function App() {
     root.classList.toggle('dark', resolvedTheme === 'dark');
     const accentHex = ACCENTS[prefs.acc]?.[1] || ACCENTS[0][1];
     root.style.setProperty('--blue', accentHex);
-    root.style.setProperty('--onb', hexLuminance(accentHex) > 0.56 ? '#141720' : '#ffffff');
-    root.style.setProperty('--fs', String(FONT_SCALE_PRESETS[prefs.fs]?.scale ?? 0.85));
+    root.style.setProperty('--onb', hexLuminance(accentHex) > 0.28 ? '#141720' : '#ffffff');
+    root.style.setProperty('--fs', String(FONT_SCALE_PRESETS[prefs.fs]?.scale ?? 1));
     const ff = FONTS[prefs.ff] || FONTS.oswald;
     root.style.setProperty('--ff', `'${ff}', 'DM Sans', system-ui, sans-serif`);
   }, [resolvedTheme, effectiveEffectsOff, prefs.acc, prefs.fs, prefs.ff]);
 
-  const hasOverlayModal =
+  const hasFullscreenModal =
     settingsOpen ||
     telemetryOpen ||
     appsOpen ||
     roadTripOpen ||
     tpmsOpen ||
     pdfReportOpen ||
-    Boolean(activeDialog);
-
-  const hasFullscreenModal = hasOverlayModal || drivingOn || drivingTest;
+    drivingOn ||
+    drivingTest;
 
   useEffect(() => {
     document.documentElement.dataset.modalOpen = hasFullscreenModal ? 'true' : 'false';
@@ -647,23 +648,71 @@ export default function App() {
   // Weather loading & refresh
   const gpsWeatherLat = gpsPos?.live ? Math.round(gpsPos.lat * 20) / 20 : null;
   const gpsWeatherLon = gpsPos?.live ? Math.round(gpsPos.lon * 20) / 20 : null;
+  const [gpsCity, setGpsCity] = useState<CityCoord | null>(() =>
+    gpsWeatherLat !== null && gpsWeatherLon !== null ? getCachedGpsCity(gpsWeatherLat, gpsWeatherLon) : null
+  );
+
+  useEffect(() => {
+    if (gpsWeatherLat === null || gpsWeatherLon === null) return;
+    const cached = getCachedGpsCity(gpsWeatherLat, gpsWeatherLon);
+    if (cached) {
+      setGpsCity(cached);
+      return;
+    }
+    let cancelled = false;
+    resolveCityFromCoords(gpsWeatherLat, gpsWeatherLon).then((resolved) => {
+      if (cancelled || !resolved) return;
+      setGpsCity(resolved);
+      setWx((prev) => {
+        if (!prev || Math.abs(prev.la - resolved.la) >= 0.08 || Math.abs(prev.lo - resolved.lo) >= 0.08) return prev;
+        if (prev.city === resolved.n) return prev;
+        const next = { ...prev, city: resolved.n };
+        try {
+          localStorage.setItem(WX_CACHE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [gpsWeatherLat, gpsWeatherLon]);
+
   const activeCity = useMemo(() => {
     if (prefs.wc) return prefs.wc;
     if (gpsWeatherLat !== null && gpsWeatherLon !== null) {
+      if (
+        gpsCity &&
+        Math.abs(gpsCity.la - gpsWeatherLat) < 0.08 &&
+        Math.abs(gpsCity.lo - gpsWeatherLon) < 0.08
+      ) {
+        return { ...gpsCity, la: gpsWeatherLat, lo: gpsWeatherLon };
+      }
       return { n: 'По GPS', la: gpsWeatherLat, lo: gpsWeatherLon };
     }
     return prefs.wa || DEFAULT_CITY;
-  }, [prefs.wc, prefs.wa, gpsWeatherLat, gpsWeatherLon]);
+  }, [prefs.wc, prefs.wa, gpsWeatherLat, gpsWeatherLon, gpsCity]);
+
+  const activeCityRef = useRef(activeCity);
+  activeCityRef.current = activeCity;
 
   const refreshWeather = useCallback(
     async (silent = false) => {
       if (!prefs.wxOn) return;
       try {
-        const data = await fetchOpenMeteo(activeCity);
-        setWx(data);
+        const target = activeCityRef.current;
+        const data = await fetchOpenMeteo(target);
+        const latestName = activeCityRef.current.n;
+        const finalData =
+          latestName && latestName !== data.city && Math.abs(activeCityRef.current.la - data.la) < 0.08 && Math.abs(activeCityRef.current.lo - data.lo) < 0.08
+            ? { ...data, city: latestName }
+            : data;
+        setWx(finalData);
         setWxFailed(false);
         try {
-          localStorage.setItem(WX_CACHE_KEY, JSON.stringify(data));
+          localStorage.setItem(WX_CACHE_KEY, JSON.stringify(finalData));
         } catch {
           // ignore
         }
@@ -673,7 +722,8 @@ export default function App() {
         if (!silent) showToast('Не удалось обновить погоду', { sev: 'warn' });
       }
     },
-    [activeCity, prefs.wxOn, showToast]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeCity.la, activeCity.lo, prefs.wxOn, showToast]
   );
 
   useEffect(() => {
@@ -787,9 +837,16 @@ export default function App() {
     if (speedKmh >= prefs.drvT) {
       drvLowSince.current = 0;
       if (!drvHighSince.current) drvHighSince.current = t;
-      if (!passengerSuppress && !drivingOn && !hasOverlayModal) {
+      if (!passengerSuppress && !drivingOn) {
         const remaining = Math.max(0, 2000 - (t - drvHighSince.current));
         const timer = setTimeout(() => {
+          setSettingsOpen(false);
+          setTelemetryOpen(false);
+          setAppsOpen(false);
+          setRoadTripOpen(false);
+          setTpmsOpen(false);
+          setPdfReportOpen(false);
+          setActiveDialog(null);
           setDrivingOn(true);
         }, remaining);
         return () => clearTimeout(timer);
@@ -811,7 +868,7 @@ export default function App() {
       drvHighSince.current = 0;
       drvLowSince.current = 0;
     }
-  }, [speedKmh, prefs.drv, prefs.drvT, passengerSuppress, drivingOn, hasOverlayModal]);
+  }, [speedKmh, prefs.drv, prefs.drvT, passengerSuppress, drivingOn]);
 
   // Combined alerts list
   const alerts: AlertItem[] = useMemo(() => {
@@ -1631,12 +1688,12 @@ export default function App() {
   }, [androidStatus, online, webNetInfo, webBtAvailable, obd.tx, obd.demo, gpsPos?.live]);
 
   return (
-    <div className="cockpit-shell min-h-dvh flex flex-col pt-[3.35rem] px-3 pb-3 gap-3 bg-[var(--bg)] text-[var(--text)]">
+    <div className="cockpit-shell min-h-dvh flex flex-col bg-[var(--bg)] text-[var(--text)]">
 
-      {/* Screen brightness dim layer */}
-      {dimOpacity > 0.01 && (
+      {/* Screen brightness dim layer (kept below DrivingMode & critical HUD alerts) */}
+      {dimOpacity > 0.01 && !drivingOn && !drivingTest && (
         <div
-          className="fixed inset-0 z-[90] bg-black pointer-events-none transition-opacity duration-300"
+          className="fixed inset-0 z-[80] bg-black pointer-events-none transition-opacity duration-300"
           style={{ opacity: dimOpacity }}
         />
       )}
@@ -1745,7 +1802,7 @@ export default function App() {
         const isAnyExpanded = mapExpanded || isMusicExpanded;
         return (
       <main
-        className={`cockpit-grid cockpit-underlay flex-1 min-h-0 grid grid-cols-1 ${
+        className={`cockpit-grid cockpit-underlay flex-1 min-h-0 px-3 pt-3 pb-3 grid grid-cols-1 ${
           isAnyExpanded ? 'grid-rows-[1fr_auto]' : 'grid-rows-[auto_1fr_auto]'
         } gap-3`}
       >

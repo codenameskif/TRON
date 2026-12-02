@@ -154,16 +154,16 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
     : 'none';
 
   const healthColor = (h: WheelHealth) => {
-    if (h === 'bad') return '#ff5a5f';
-    if (h === 'warn') return '#f5b82e';
-    if (h === 'ok') return '#35d66b';
+    if (h === 'bad') return 'var(--bad)';
+    if (h === 'warn') return 'var(--warn)';
+    if (h === 'ok') return 'var(--ok)';
     return 'var(--dim)';
   };
 
   const healthBadgeClass = (h: WheelHealth) => {
-    if (h === 'bad') return 'text-[#ff5a5f]';
-    if (h === 'warn') return 'text-[#f5b82e]';
-    if (h === 'ok') return 'text-[#35d66b]';
+    if (h === 'bad') return 'text-[var(--bad)]';
+    if (h === 'warn') return 'text-[var(--warn)]';
+    if (h === 'ok') return 'text-[var(--ok)]';
     return 'text-[var(--muted)]';
   };
 
@@ -260,7 +260,7 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-[var(--muted)] truncate">{w.label}</span>
-          <span className="text-[0.6875rem] text-[var(--muted)] shrink-0">
+          <span className="text-xs text-[var(--muted)] shrink-0">
             {w.source === 'obd' ? 'OBD' : w.source === 'manual' ? 'Вручную' : '—'}
           </span>
         </div>
@@ -269,7 +269,7 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
           <div className="flex items-baseline gap-1.5">
             <b
               className="text-2xl md:text-3xl font-bold tabular-nums leading-none"
-              style={{ color: w.health === 'bad' ? '#ff5a5f' : w.health === 'warn' ? '#f5b82e' : 'var(--text)' }}
+              style={{ color: w.health === 'bad' ? 'var(--bad)' : w.health === 'warn' ? 'var(--warn)' : 'var(--text)' }}
             >
               {formatTpmsPressure(w.barVal, unit)}
             </b>
@@ -313,11 +313,11 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
               <h3 className="text-base md:text-lg font-semibold truncate">Давление в шинах (TPMS)</h3>
               <div className="flex items-center gap-2 text-xs text-[var(--muted)] truncate">
                 {obdHasAnyWheel ? (
-                  <span className="text-[#35d66b] font-medium">
+                  <span className="text-[var(--ok)] font-medium">
                     {obd.tpmsSource || 'OBD ЭБУ активен'}
                   </span>
                 ) : obd.tx ? (
-                  <span className="text-[#f5b82e] font-medium">
+                  <span className="text-[var(--warn)] font-medium">
                     OBD подключён · TPMS по OBD не обнаружен
                   </span>
                 ) : (
@@ -513,15 +513,15 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
                 ) : (
                   <div className="space-y-2.5">
                     {obd.tpmsSupported ? (
-                      <div className="p-3 rounded-xl bg-[var(--field)] border border-[#35d66b]/40 flex items-center gap-2.5 text-xs">
-                        <CheckCircle2 className="w-4 h-4 text-[#35d66b] shrink-0" />
+                      <div className="p-3 rounded-xl bg-[var(--field)] border border-[var(--ok)]/40 flex items-center gap-2.5 text-xs">
+                        <CheckCircle2 className="w-4 h-4 text-[var(--ok)] shrink-0" />
                         <span>
                           Датчики TPMS отвечают по OBD ({obd.tpmsSource || 'активно'}). Значения обновляются автоматически.
                         </span>
                       </div>
                     ) : (
-                      <div className="p-3 rounded-xl bg-[var(--field)] border border-[#f5b82e]/40 flex items-start gap-2.5 text-xs">
-                        <AlertTriangle className="w-4 h-4 text-[#f5b82e] shrink-0 mt-0.5" />
+                      <div className="p-3 rounded-xl bg-[var(--field)] border border-[var(--warn)]/40 flex items-start gap-2.5 text-xs">
+                        <AlertTriangle className="w-4 h-4 text-[var(--warn)] shrink-0 mt-0.5" />
                         <span className="leading-relaxed">
                           Стандартные PID TPMS в этом авто не ответили. Выберите профиль марки ниже или укажите PID вашего авто вручную — либо используйте ручной замер.
                         </span>
@@ -553,7 +553,7 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowCustomPids((v) => !v)}
-                    className="text-xs text-[var(--blue)] hover:underline"
+                    className="min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-[var(--blue)] hover:bg-[var(--field)] transition-colors"
                   >
                     {showCustomPids ? 'Скрыть PID' : 'Настроить PID'}
                   </button>
@@ -575,7 +575,7 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
 
                 {showCustomPids && (
                   <form onSubmit={handleSaveCustomPids} className="space-y-2.5 pt-2 border-t border-[var(--bd)]">
-                    <p className="text-[0.6875rem] text-[var(--muted)] leading-relaxed">
+                    <p className="text-xs text-[var(--muted)] leading-relaxed">
                       Укажите Header (напр. 750), команду PID (напр. 2110) и формулу в барах с байтами A, B, C, D.
                     </p>
                     <div className="space-y-2">
@@ -617,7 +617,7 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
                     </div>
                     <button
                       type="submit"
-                      className="w-full py-2.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-semibold"
+                      className="w-full min-h-[44px] py-2.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-semibold"
                     >
                       Сохранить PID и опросить
                     </button>
@@ -635,7 +635,7 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowManualForm((v) => !v)}
-                    className="text-xs text-[var(--blue)] hover:underline"
+                    className="min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-[var(--blue)] hover:bg-[var(--field)] transition-colors"
                   >
                     {showManualForm ? 'Скрыть ввод' : 'Ввести вручную'}
                   </button>
@@ -643,7 +643,7 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <label className="p-2.5 rounded-xl bg-[var(--field)] border border-[var(--bd)] block">
-                    <span className="text-[0.6875rem] text-[var(--muted)] block">Мин. норма (бар)</span>
+                    <span className="text-xs text-[var(--muted)] block">Мин. норма (бар)</span>
                     <NumericInput
                       value={minBar}
                       min={1.2}
@@ -662,7 +662,7 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
                     />
                   </label>
                   <label className="p-2.5 rounded-xl bg-[var(--field)] border border-[var(--bd)] block">
-                    <span className="text-[0.6875rem] text-[var(--muted)] block">Макс. норма (бар)</span>
+                    <span className="text-xs text-[var(--muted)] block">Макс. норма (бар)</span>
                     <NumericInput
                       value={maxBar}
                       min={Math.min(4.0, Number((minBar + 0.2).toFixed(1)))}
@@ -687,7 +687,7 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
                     <div className="grid grid-cols-2 gap-2">
                       {WHEEL_META.map((m, idx) => (
                         <label key={m.idx} className="p-2.5 rounded-xl bg-[var(--field)] border border-[var(--bd)] block">
-                          <span className="text-[0.6875rem] text-[var(--muted)] block">{m.label} (бар)</span>
+                          <span className="text-xs text-[var(--muted)] block">{m.label} (бар)</span>
                           <NumericInput
                             value={manualInputs[idx]}
                             min={0.5}
@@ -710,7 +710,7 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
                     </div>
                     <button
                       type="submit"
-                      className="w-full py-2.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-semibold"
+                      className="w-full min-h-[44px] py-2.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-semibold"
                     >
                       Сохранить ручной замер
                     </button>
@@ -718,7 +718,7 @@ export const TpmsModal: React.FC<TpmsModalProps> = ({
                 )}
 
                 {!showManualForm && prefs.tpmsManual.updatedAt && (
-                  <p className="text-[0.6875rem] text-[var(--muted)]">
+                  <p className="text-xs text-[var(--muted)]">
                     Последний ручной замер: {new Date(prefs.tpmsManual.updatedAt).toLocaleDateString('ru-RU')}
                   </p>
                 )}

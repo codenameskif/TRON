@@ -178,7 +178,14 @@ export const MusicVisualizer: React.FC<MusicVisualizerProps> = ({
     };
 
     resize();
-    const ro = new ResizeObserver(resize);
+    let resizeRaf = 0;
+    const ro = new ResizeObserver(() => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        resize();
+      });
+    });
     ro.observe(canvas);
 
     const mo = new MutationObserver(syncThemeColors);
@@ -656,8 +663,12 @@ export const MusicVisualizer: React.FC<MusicVisualizerProps> = ({
     };
 
     const onResizeWake = () => {
-      resize();
-      wakeLoop();
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        resize();
+        wakeLoop();
+      });
     };
     ro.disconnect();
     const roWake = new ResizeObserver(onResizeWake);
@@ -679,6 +690,7 @@ export const MusicVisualizer: React.FC<MusicVisualizerProps> = ({
     return () => {
       running = false;
       wakeLoopRef.current = null;
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
       if (rafId) cancelAnimationFrame(rafId);
       roWake.disconnect();
       moWake.disconnect();

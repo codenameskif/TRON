@@ -35,7 +35,7 @@ export function SegmentedSwitch<T extends string | number>({
   const count = Math.max(1, options.length);
   const hasActive = options.some((o) => o.value === value);
 
-  const heightCls = size === 'sm' ? 'min-h-[34px] py-1 px-2.5 text-xs' : 'min-h-[40px] py-1.5 px-3 text-xs sm:text-sm';
+  const heightCls = size === 'sm' ? 'min-h-[40px] py-1.5 px-2.5 text-xs sm:text-sm' : 'min-h-[46px] py-1.5 px-3 text-sm';
 
   return (
     <div
@@ -76,8 +76,8 @@ export function SegmentedSwitch<T extends string | number>({
               <span className="truncate max-w-full leading-tight">{opt.label}</span>
               {opt.sub !== undefined && (
                 <span
-                  className={`text-[0.65rem] leading-none mt-0.5 tabular-nums ${
-                    active ? 'text-[var(--text)]/75' : 'text-[var(--muted)]/80'
+                  className={`text-xs leading-none mt-0.5 tabular-nums ${
+                    active ? 'text-[var(--text)]/80' : 'text-[var(--muted)]'
                   }`}
                 >
                   {opt.sub}

@@ -46,22 +46,22 @@ interface MaintSlotItem {
   onClick: () => void;
 }
 
-const SHORTCUT_OK_COLORS = ['#2e7bff', '#8b5cf6', '#22b8e8', '#35d66b'];
+const SHORTCUT_OK_COLORS = ['var(--blue)', '#8b5cf6', '#0284c7', 'var(--ok)'];
 
 function getMaintenanceAccent(slot: MaintSlotItem): string {
-  if (slot.sev === 'bad') return '#ff5a5f';
-  if (slot.sev === 'warn') return '#f5b82e';
+  if (slot.sev === 'bad') return 'var(--bad)';
+  if (slot.sev === 'warn') return 'var(--warn)';
   return SHORTCUT_OK_COLORS[slot.defaultRank % SHORTCUT_OK_COLORS.length];
 }
 
 function getBannerAccent(banner: BlockBannerItem): string {
-  if (banner.sev === 'bad') return '#ff5a5f';
-  if (banner.sev === 'warn') return '#f5b82e';
-  if (banner.ic === 'greeting-morning' || banner.ic === 'greeting-day') return '#f5b82e';
+  if (banner.sev === 'bad') return 'var(--bad)';
+  if (banner.sev === 'warn') return 'var(--warn)';
+  if (banner.ic === 'greeting-morning' || banner.ic === 'greeting-day') return 'var(--warn)';
   if (banner.ic === 'greeting-evening') return '#8b5cf6';
-  if (banner.ic === 'greeting-night') return '#2e7bff';
-  if (banner.sev === 'ok') return '#35d66b';
-  return '#2e7bff';
+  if (banner.ic === 'greeting-night') return 'var(--blue)';
+  if (banner.sev === 'ok') return 'var(--ok)';
+  return 'var(--blue)';
 }
 
 export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
@@ -209,7 +209,7 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
                 aria-hidden="true"
                 className="w-11 h-11 rounded-xl grid place-items-center shrink-0 transition-colors"
                 style={{
-                  backgroundColor: `${accent}22`,
+                  backgroundColor: `color-mix(in srgb, ${accent} 15%, transparent)`,
                   color: accent,
                 }}
               >

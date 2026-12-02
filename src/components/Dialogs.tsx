@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Disc,
@@ -7,13 +7,15 @@ import {
   RefreshCw,
   RotateCcw,
   Settings,
+  Sunrise,
+  Sunset,
   Thermometer,
   Wind,
   Wrench,
   X,
 } from 'lucide-react';
 import type { AlertItem, ObdEventLogEntry, Prefs, TripState, WeatherData } from '../types/launcher';
-import { fmtDeg, fmtDuration, fmtHour, fmtKm, fmtWind } from '../utils/format';
+import { fmtDeg, fmtDuration, fmtHour, fmtKm, fmtWind, is12Hour, pad2 } from '../utils/format';
 import { evaluateCustomMaintenanceItem } from '../utils/maintenance';
 import {
   MAX_OBD_EVENT_REPORTS,
@@ -24,7 +26,14 @@ import {
   getObdEventMetricLabel,
 } from '../utils/obdEventLog';
 import { getCurrencySymbol } from '../utils/storage';
-import { formatWeatherUpdated, getTireInfo, getWeatherView, getWeatherWarnings, weatherCodeToInfo } from '../utils/weather';
+import {
+  formatWeatherUpdated,
+  getTireInfo,
+  getWeatherDayNightInfo,
+  getWeatherView,
+  getWeatherWarnings,
+  weatherCodeToInfo,
+} from '../utils/weather';
 import { MaintenanceIcon } from './MaintenanceIcon';
 import { AlertMessageIcon } from './NotificationTicker';
 import { NumericInput } from './NumericInput';
@@ -77,9 +86,23 @@ export const Dialogs: React.FC<DialogsProps> = ({
   onToast,
 }) => {
 
+  const [confirmDone, setConfirmDone] = useState(false);
+
+  useEffect(() => {
+    setConfirmDone(false);
+  }, [dialog]);
+
   if (!dialog) return null;
 
-  const wrap = (title: string, children: React.ReactNode, wide = false, compact = false) => (
+  const wrap = (
+    title: string,
+    children: React.ReactNode,
+    wide = false,
+    compact = false,
+    headerExtra?: React.ReactNode,
+    subtitle?: string,
+    maxWidthClass?: string
+  ) => (
     <div
       className="anim-backdrop fixed inset-0 z-50 bg-black/70 grid place-items-center p-3 sm:p-4"
       onClick={(e) => {
@@ -90,21 +113,25 @@ export const Dialogs: React.FC<DialogsProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`anim-modal w-full ${wide ? 'max-w-xl' : 'max-w-lg'} max-h-full overflow-y-auto no-scrollbar rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl ${
-          compact ? 'px-5 py-4 space-y-2.5' : 'p-5 space-y-4'
+        className={`anim-modal w-full ${maxWidthClass || (wide ? 'max-w-xl' : 'max-w-lg')} max-h-full overflow-y-auto no-scrollbar rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl ${
+          compact ? 'px-4 py-3 sm:px-5 sm:py-3.5 space-y-2.5' : 'p-5 space-y-4'
         }`}
       >
         <div className="flex items-center justify-between gap-3">
-          <h4 className={compact ? 'text-base sm:text-lg font-semibold' : 'text-lg font-semibold'}>{title}</h4>
-          <button
-            onClick={onClose}
-            aria-label="Закрыть"
-            className={`grid place-items-center rounded-xl bg-[var(--panel2)] hover:opacity-80 ${
-              compact ? 'w-8 h-8' : 'w-9 h-9'
-            }`}
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="min-w-0">
+            <h4 className={compact ? 'text-base sm:text-lg font-semibold truncate' : 'text-lg font-semibold truncate'}>{title}</h4>
+            {subtitle && <p className="text-xs text-[var(--muted)] mt-0.5 truncate">{subtitle}</p>}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {headerExtra}
+            <button
+              onClick={onClose}
+              aria-label="Закрыть"
+              className="grid place-items-center w-11 h-11 rounded-xl bg-[var(--panel2)] hover:opacity-80 shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
         {children}
       </div>
@@ -115,113 +142,222 @@ export const Dialogs: React.FC<DialogsProps> = ({
     const view = wx ? getWeatherView(wx) : null;
     const info = view ? weatherCodeToInfo(view.cur.c, view.cur.day, view.cur.w) : null;
     const warns = view ? getWeatherWarnings(view.cur, view.soon) : [];
+    const dayNight = wx ? getWeatherDayNightInfo(wx) : null;
+
+    const fmtCityClock = (ts?: number): string | null => {
+      if (!ts || !wx) return null;
+      const d = new Date(ts + (wx.off || 0) * 1000);
+      const h = d.getUTCHours();
+      const m = pad2(d.getUTCMinutes());
+      if (is12Hour(prefs.tf)) return `${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'}`;
+      return `${pad2(h)}:${m}`;
+    };
+
+    const sunriseText = fmtCityClock(dayNight?.sunriseTs);
+    const sunsetText = fmtCityClock(dayNight?.sunsetTs);
+    const todayRange = view?.days.find((d) => d.d === view.today) || view?.days[0];
+    const weekLo = view && view.days.length > 0 ? Math.min(...view.days.map((d) => d.lo)) : 0;
+    const weekHi = view && view.days.length > 0 ? Math.max(...view.days.map((d) => d.hi)) : 1;
+    const weekSpan = Math.max(1, weekHi - weekLo);
+
+    const rangeBarGradient = (lo: number, hi: number): string => {
+      if (hi <= 0) return 'linear-gradient(90deg, #3b82f6, #60a5fa)';
+      if (lo < 0 && hi > 0) return 'linear-gradient(90deg, #38bdf8, #f5b82e)';
+      if (hi >= 22) return 'linear-gradient(90deg, #f5b82e, #f97316)';
+      return 'linear-gradient(90deg, #38bdf8, #34d399)';
+    };
+
+    const headerRefreshBtn = wx ? (
+      <button
+        onClick={onRefreshWeather}
+        aria-label="Обновить прогноз"
+        className="h-11 px-3.5 rounded-xl bg-[var(--panel2)] hover:opacity-85 active:scale-[0.98] transition text-[var(--blue)] inline-flex items-center gap-2 text-sm font-medium"
+      >
+        <RefreshCw className="w-4 h-4" />
+        <span className="hidden sm:inline">Обновить</span>
+      </button>
+    ) : undefined;
+
+    const hasAnyPrecip = view ? view.hours.some((h) => h.p !== undefined && h.p >= 0.1) : false;
+
     return wrap(
       wx ? `Погода · ${wx.city}` : 'Погода',
       <>
         {!wx || !view || !info ? (
-          <div className="py-6 text-center space-y-3">
+          <div className="py-8 text-center space-y-3">
             <p className="text-sm text-[var(--muted)]">Прогноз ещё не загружен или нет сети.</p>
             <button
               onClick={onRefreshWeather}
-              className="px-4 py-2.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-medium inline-flex items-center gap-2"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-medium inline-flex items-center gap-2"
             >
               <RefreshCw className="w-4 h-4" /> Загрузить прогноз
             </button>
           </div>
         ) : (
-          <>
-            <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-[var(--panel2)]">
-              <div className="flex items-center gap-3 min-w-0">
-                <WxIcon kind={info[0]} strokeWidth={1.75} className="w-10 h-10 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-3xl font-bold tabular-nums leading-none">{fmtDeg(view.cur.t, prefs.wu, true)}</div>
-                  <div className="text-xs sm:text-sm text-[var(--muted)] mt-0.5 truncate">{info[1]}</div>
-                </div>
-              </div>
-              <div className="text-right text-xs text-[var(--muted)] leading-snug space-y-0.5 tabular-nums shrink-0">
-                <div className="flex items-center justify-end gap-1.5">
-                  <Thermometer className="w-3.5 h-3.5 text-[#f5b82e]" />
-                  <span>Ощущается: {fmtDeg(view.cur.fl, prefs.wu, true)}</span>
-                </div>
-                <div className="flex items-center justify-end gap-1.5">
-                  <Wind className="w-3.5 h-3.5 text-[#7dd3fc]" />
-                  <span>Ветер: {fmtWind(view.cur.w)}</span>
-                </div>
-                <div className="flex items-center justify-end gap-1.5">
-                  <Droplets className="w-3.5 h-3.5 text-[#60a5fa]" />
-                  <span>Влажность: {view.cur.h}%</span>
-                </div>
-              </div>
-            </div>
-
-            {warns.length > 0 && (
-              <div className="space-y-1">
-                {warns.map((w, idx) => (
-                  <div
-                    key={idx}
-                    className={`px-3 py-1.5 rounded-xl text-xs flex items-center gap-2 ${
-                      w.sev === 'bad' ? 'bg-[#ff5a5f]/15 text-[#ff8286]' : 'bg-[#f5b82e]/15 text-[#ffd266]'
-                    }`}
-                  >
-                    <AlertMessageIcon ic={w.ic} className="w-4 h-4 shrink-0" />
-                    <div className="min-w-0 truncate">
-                      <b className="mr-1.5">{w.t}</b>
-                      <span className="opacity-90">{w.s}</span>
+          <div className="grid grid-cols-1 sm:grid-cols-[1.02fr_1.14fr] gap-2.5 sm:gap-3 items-stretch">
+            <div className="flex flex-col gap-2.5 sm:gap-3 min-w-0">
+              <div className="rounded-2xl bg-[var(--panel2)] p-3.5 sm:p-4 flex flex-col justify-between gap-3">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <WxIcon kind={info[0]} strokeWidth={1.65} className="w-12 h-12 sm:w-14 sm:h-14 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-2.5 flex-wrap">
+                      <span className="text-3xl sm:text-4xl font-bold tabular-nums leading-none tracking-tight">
+                        {fmtDeg(view.cur.t, prefs.wu, true)}
+                      </span>
+                      <span className="text-sm sm:text-base font-medium text-[var(--text)] truncate">{info[1]}</span>
+                    </div>
+                    <div className="text-xs sm:text-sm text-[var(--muted)] mt-1 tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span>Ощущается {fmtDeg(view.cur.fl, prefs.wu, true)}</span>
+                      {todayRange && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            От {fmtDeg(todayRange.lo, prefs.wu)} до {fmtDeg(todayRange.hi, prefs.wu)}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
+                </div>
 
-            <div>
-              <h5 className="text-[0.6875rem] uppercase tracking-wider text-[var(--muted)] mb-1.5">По часам</h5>
-              <div className="grid grid-cols-7 gap-1.5">
-                {view.hours.map((h) => {
-                  const hi = weatherCodeToInfo(h.c, h.day);
-                  return (
-                    <div key={h.ts} className="py-1.5 px-1 rounded-xl bg-[var(--panel2)] flex flex-col items-center gap-0.5">
-                      <span className="text-[0.6875rem] text-[var(--muted)] tabular-nums leading-tight">{fmtHour(h.h, prefs.tf)}</span>
-                      <WxIcon kind={hi[0]} className="w-4 h-4 my-0.5" />
-                      <b className="text-xs tabular-nums leading-tight">{fmtDeg(h.t, prefs.wu)}</b>
+                <div className={`grid ${sunriseText && sunsetText ? 'grid-cols-3' : 'grid-cols-2'} gap-2.5 pt-2.5 border-t border-[var(--bd)]/65`}>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1 text-xs text-[var(--muted)]">
+                      <Wind className="w-3.5 h-3.5 text-[#7dd3fc] shrink-0" />
+                      <span>Ветер</span>
                     </div>
-                  );
-                })}
+                    <div className="text-xs sm:text-sm font-semibold tabular-nums mt-0.5 truncate">{fmtWind(view.cur.w)}</div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1 text-xs text-[var(--muted)]">
+                      <Droplets className="w-3.5 h-3.5 text-[#60a5fa] shrink-0" />
+                      <span>Влажность</span>
+                    </div>
+                    <div className="text-xs sm:text-sm font-semibold tabular-nums mt-0.5">{view.cur.h}%</div>
+                  </div>
+                  {sunriseText && sunsetText && (
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1 text-xs text-[var(--muted)]">
+                        {dayNight?.isDay ? (
+                          <Sunset className="w-3.5 h-3.5 text-[#f5b82e] shrink-0" />
+                        ) : (
+                          <Sunrise className="w-3.5 h-3.5 text-[#f5b82e] shrink-0" />
+                        )}
+                        <span className="truncate">Восход / Закат</span>
+                      </div>
+                      <div className="text-xs sm:text-sm font-semibold tabular-nums mt-0.5 truncate">
+                        {sunriseText} · {sunsetText}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {warns.length > 0 && (
+                <div className={`grid grid-cols-1 ${warns.length > 1 ? 'md:grid-cols-2' : ''} gap-1.5`}>
+                  {warns.map((w, idx) => (
+                    <div
+                      key={idx}
+                      className={`px-3 py-2 rounded-xl text-xs flex items-start gap-2 ${
+                        w.sev === 'bad' ? 'bg-[var(--bad)]/15 text-[var(--bad)]' : 'bg-[var(--warn)]/15 text-[var(--warn)]'
+                      }`}
+                    >
+                      <AlertMessageIcon ic={w.ic} className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div className="min-w-0 leading-snug">
+                        <b className="mr-1">{w.t}</b>
+                        <span className="opacity-90">{w.s}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="rounded-2xl bg-[var(--panel2)] p-3.5 flex-1 flex flex-col justify-between">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <h5 className="text-sm font-semibold text-[var(--text)]">По часам</h5>
+                  <span className="text-xs text-[var(--muted)] tabular-nums">Ближайшие {view.hours.length} ч</span>
+                </div>
+                <div className="grid grid-cols-7 gap-1">
+                  {view.hours.map((h, idx) => {
+                    const hi = weatherCodeToInfo(h.c, h.day, h.w);
+                    const hasPrecip = h.p !== undefined && h.p >= 0.1;
+                    return (
+                      <div
+                        key={h.ts}
+                        className={`py-2 px-0.5 rounded-xl flex flex-col items-center gap-1 ${
+                          idx === 0 ? 'bg-[var(--panel)]/80' : ''
+                        }`}
+                      >
+                        <span className="text-[11px] sm:text-xs text-[var(--muted)] tabular-nums leading-none">
+                          {fmtHour(h.h, prefs.tf)}
+                        </span>
+                        <WxIcon kind={hi[0]} className="w-5 h-5 sm:w-6 sm:h-6 my-0.5" />
+                        <b className="text-xs sm:text-sm tabular-nums leading-none">{fmtDeg(h.t, prefs.wu)}</b>
+                        {hasAnyPrecip && (
+                          <span className="text-[11px] leading-none tabular-nums text-[#60a5fa] min-h-[12px]">
+                            {hasPrecip ? `${h.p!.toFixed(1).replace('.', ',')}` : ''}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
-            <div>
-              <h5 className="text-[0.6875rem] uppercase tracking-wider text-[var(--muted)] mb-1.5">Ближайшие дни</h5>
-              <div className="space-y-1">
+            <div className="rounded-2xl bg-[var(--panel2)] p-3.5 sm:p-4 flex flex-col min-w-0">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <h5 className="text-sm font-semibold text-[var(--text)]">Прогноз на 5 дней</h5>
+                <span className="text-xs text-[var(--muted)]">Мин · Макс</span>
+              </div>
+              <div className="divide-y divide-[var(--bd)]/55 flex-1 flex flex-col justify-between">
                 {view.days.map((d) => {
                   const di = weatherCodeToInfo(d.c, true);
                   const dt = new Date(d.d + 'T12:00:00');
+                  const isToday = d.d === view.today;
+                  const dayLabel = isToday
+                    ? 'Сегодня'
+                    : dt.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
+                  const leftPct = ((d.lo - weekLo) / weekSpan) * 100;
+                  const widthPct = Math.max(10, ((d.hi - d.lo) / weekSpan) * 100);
+
                   return (
-                    <div key={d.d} className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-[var(--panel2)] text-xs sm:text-sm">
-                      <span className="capitalize w-32 truncate">
-                        {dt.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })}
+                    <div
+                      key={d.d}
+                      className="grid grid-cols-[84px_24px_minmax(0,1fr)_auto_auto] md:grid-cols-[88px_28px_minmax(0,1fr)_minmax(32px,auto)_64px_minmax(32px,auto)] items-center gap-2 md:gap-2.5 py-2 first:pt-1.5 last:pb-0.5"
+                    >
+                      <span className={`text-xs sm:text-sm capitalize truncate ${isToday ? 'font-semibold text-[var(--text)]' : 'text-[var(--text)]'}`}>
+                        {dayLabel}
                       </span>
-                      <WxIcon kind={di[0]} className="w-4 h-4 shrink-0" />
-                      <span className="tabular-nums w-20 text-right">
-                        <span className="text-[var(--muted)] mr-2">{fmtDeg(d.lo, prefs.wu)}</span>
-                        <b>{fmtDeg(d.hi, prefs.wu)}</b>
+                      <WxIcon kind={di[0]} className="w-6 h-6 justify-self-center" />
+                      <span className="text-xs sm:text-sm text-[var(--muted)] truncate min-w-0">{di[1]}</span>
+                      <span className="text-xs sm:text-sm text-[var(--muted)] tabular-nums text-right">{fmtDeg(d.lo, prefs.wu)}</span>
+                      <div className="hidden md:block h-2 rounded-full bg-[var(--track)] relative overflow-hidden" aria-hidden="true">
+                        <div
+                          className="absolute inset-y-0 rounded-full"
+                          style={{
+                            left: `${leftPct}%`,
+                            width: `${Math.min(100 - leftPct, widthPct)}%`,
+                            background: rangeBarGradient(d.lo, d.hi),
+                          }}
+                        />
+                      </div>
+                      <span className="text-xs sm:text-sm font-semibold text-[var(--text)] tabular-nums text-right">
+                        {fmtDeg(d.hi, prefs.wu)}
                       </span>
                     </div>
                   );
                 })}
               </div>
             </div>
-
-            <div className="flex items-center justify-between text-xs text-[var(--muted)] pt-0.5">
-              <span>{formatWeatherUpdated(wx, wxFailed)}</span>
-              <button onClick={onRefreshWeather} className="text-[var(--blue)] flex items-center gap-1 font-medium py-0.5">
-                <RefreshCw className="w-3.5 h-3.5" /> Обновить
-              </button>
-            </div>
-          </>
+          </div>
         )}
       </>,
       true,
-      true
+      true,
+      headerRefreshBtn,
+      wx ? formatWeatherUpdated(wx, wxFailed) : undefined,
+      'max-w-4xl lg:max-w-[940px]'
     );
   }
 
@@ -230,8 +366,8 @@ export const Dialogs: React.FC<DialogsProps> = ({
       'Уведомления и журнал событий',
       <div className="space-y-4">
         {alerts.length === 0 ? (
-          <div className="p-4 rounded-2xl bg-[#35d66b]/10 flex items-center gap-3 text-sm">
-            <CheckCircle2 className="w-5 h-5 text-[#35d66b] shrink-0" />
+          <div className="p-4 rounded-2xl bg-[var(--ok)]/12 flex items-center gap-3 text-sm">
+            <CheckCircle2 className="w-5 h-5 text-[var(--ok)] shrink-0" />
             Предупреждений по дороге, обслуживанию и ЭБУ сейчас нет.
           </div>
         ) : (
@@ -252,9 +388,9 @@ export const Dialogs: React.FC<DialogsProps> = ({
                     else onOpenTelemetryDtc();
                   }
                 }}
-                className="w-full p-3.5 rounded-2xl bg-[var(--panel2)] hover:opacity-90 flex items-start gap-3 text-left"
+                className="w-full min-h-[52px] p-3.5 rounded-2xl bg-[var(--panel2)] hover:opacity-90 flex items-start gap-3 text-left"
               >
-                <span className={a.sev === 'bad' ? 'text-[#ff5a5f]' : 'text-[#f5b82e]'}>
+                <span className={a.sev === 'bad' ? 'text-[var(--bad)]' : 'text-[var(--warn)]'}>
                   <AlertMessageIcon ic={a.ic} className="w-5 h-5" />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -269,14 +405,14 @@ export const Dialogs: React.FC<DialogsProps> = ({
         {obdEventLog.length > 0 && (
           <div className="space-y-2 pt-1">
             <div className="flex items-center justify-between gap-2 px-1">
-              <span className="text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)]">
+              <span className="text-xs uppercase tracking-wider font-semibold text-[var(--muted)]">
                 Журнал событий ({obdEventLog.length} / {MAX_OBD_EVENT_REPORTS})
               </span>
               {onClearObdEventLog && (
                 <button
                   type="button"
                   onClick={onClearObdEventLog}
-                  className="text-xs font-medium text-[var(--blue)] hover:underline"
+                  className="min-h-[44px] px-2.5 text-xs font-medium text-[var(--blue)] hover:underline"
                 >
                   Очистить
                 </button>
@@ -295,7 +431,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
                       <div className="flex items-center gap-2">
                         <span
                           className={`w-2 h-2 rounded-full shrink-0 ${
-                            entry.severity === 'bad' ? 'bg-[#ff5a5f]' : 'bg-[#f5b82e]'
+                            entry.severity === 'bad' ? 'bg-[var(--bad)]' : 'bg-[var(--warn)]'
                           }`}
                         />
                         <b className="text-xs sm:text-sm font-semibold tabular-nums">
@@ -306,7 +442,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
                         </span>
                       </div>
                       {entry.active && (
-                        <span className="px-2 py-0.5 rounded-md bg-[#ff5a5f]/15 text-[#ff5a5f] text-[0.6875rem] font-medium">
+                        <span className="px-2 py-0.5 rounded-md bg-[var(--bad)]/15 text-[var(--bad)] text-xs font-medium">
                           Идёт сейчас
                         </span>
                       )}
@@ -328,7 +464,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
                         <span className="text-[var(--muted)]">- {peakLabel}:</span>{' '}
                         <span
                           className={`font-semibold tabular-nums ${
-                            entry.severity === 'bad' ? 'text-[#ff5a5f]' : 'text-[#f5b82e]'
+                            entry.severity === 'bad' ? 'text-[var(--bad)]' : 'text-[var(--warn)]'
                           }`}
                         >
                           {formatObdEventValue(entry.metricKey, entry.peakValue, prefs.wu)}.
@@ -365,9 +501,13 @@ export const Dialogs: React.FC<DialogsProps> = ({
           <span className="text-xs text-[var(--muted)] tabular-nums">Пробег: {fmtKm(prefs.m.odo)}</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button
             onClick={() => {
+              if (!confirmDone) {
+                setConfirmDone(true);
+                return;
+              }
               onUpdatePrefs((p) => ({
                 ...p,
                 m: {
@@ -388,19 +528,31 @@ export const Dialogs: React.FC<DialogsProps> = ({
               onToast(isOil ? 'Замена масла отмечена' : 'Плановое ТО отмечено', { sev: 'ok' });
               onClose();
             }}
-            className="py-3 px-4 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold"
+            className={`min-h-[46px] py-3 px-4 rounded-xl text-sm font-semibold transition-colors ${
+              confirmDone ? 'bg-[var(--ok)] text-[#0a1a0e]' : 'bg-[var(--blue)] text-[var(--onb)]'
+            }`}
           >
-            Отметить выполненным
+            {confirmDone ? 'Подтвердить выполнение?' : 'Отметить выполненным'}
           </button>
           <button
             onClick={() => {
+              const curAt = isOil ? prefs.m.oilAt : prefs.m.toAt;
+              const maxAt = Math.round(prefs.m.odo - interval + 2000);
+              if (curAt >= maxAt) {
+                onToast(`Отложено максимально (осталось ${fmtKm(Math.round(curAt + interval - prefs.m.odo))})`, {
+                  sev: 'warn',
+                });
+                return;
+              }
+              const nextAt = Math.min(curAt + 500, maxAt);
+              const nextLeft = Math.max(0, Math.round(nextAt + interval - prefs.m.odo));
               onUpdatePrefs((p) => ({
                 ...p,
-                m: { ...p.m, [isOil ? 'oilAt' : 'toAt']: (isOil ? p.m.oilAt : p.m.toAt) + 500 },
+                m: { ...p.m, [isOil ? 'oilAt' : 'toAt']: nextAt },
               }));
-              onToast('Отложено на 500 км', { sev: 'info' });
+              onToast(`Отложено (до замены ${fmtKm(nextLeft)})`, { sev: 'info' });
             }}
-            className="py-3 px-4 rounded-xl bg-[var(--panel2)] text-sm font-medium"
+            className="min-h-[46px] py-3 px-4 rounded-xl bg-[var(--panel2)] text-sm font-medium"
           >
             Отложить на 500 км
           </button>
@@ -443,7 +595,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
           <span className="text-xs text-[var(--muted)] block">{info.ruleLabel}</span>
           <p
             className={`text-sm pt-1 ${
-              info.lvl === 'bad' ? 'text-[#ff5a5f]' : info.lvl === 'warn' ? 'text-[#f5b82e]' : 'text-[#35d66b]'
+              info.lvl === 'bad' ? 'text-[var(--bad)]' : info.lvl === 'warn' ? 'text-[var(--warn)]' : 'text-[var(--ok)]'
             }`}
           >
             {info.hint}
@@ -523,7 +675,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
     }
 
     const ev = evaluateCustomMaintenanceItem(item, prefs.m.odo);
-    const color = ev.sev === 'bad' ? '#ff5a5f' : ev.sev === 'warn' ? '#f5b82e' : 'var(--blue)';
+    const color = ev.sev === 'bad' ? 'var(--bad)' : ev.sev === 'warn' ? 'var(--warn)' : 'var(--blue)';
 
     return wrap(
       item.title,
@@ -535,7 +687,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
             </div>
             <div className="min-w-0">
               <span className="text-xs text-[var(--muted)] block truncate">{ev.subtitle}</span>
-              <b className="block text-2xl font-bold tabular-nums" style={{ color: ev.sev === 'bad' ? '#ff5a5f' : undefined }}>
+              <b className="block text-2xl font-bold tabular-nums" style={{ color: ev.sev === 'bad' ? 'var(--bad)' : undefined }}>
                 {ev.dueText}
               </b>
             </div>
@@ -559,6 +711,10 @@ export const Dialogs: React.FC<DialogsProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (!confirmDone) {
+                setConfirmDone(true);
+                return;
+              }
               const nowTs = Date.now();
               onUpdatePrefs((p) => ({
                 ...p,
@@ -582,9 +738,11 @@ export const Dialogs: React.FC<DialogsProps> = ({
               onToast(`${item.title}: выполнено`, { sev: 'ok' });
               onClose();
             }}
-            className="py-3 px-4 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold"
+            className={`min-h-[46px] py-3 px-4 rounded-xl text-sm font-semibold transition-colors ${
+              confirmDone ? 'bg-[var(--ok)] text-[#0a1a0e]' : 'bg-[var(--blue)] text-[var(--onb)]'
+            }`}
           >
-            Отметить выполненным
+            {confirmDone ? 'Подтвердить выполнение?' : 'Отметить выполненным'}
           </button>
 
           {onOpenMaintSettings && (
@@ -594,7 +752,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
                 onClose();
                 onOpenMaintSettings();
               }}
-              className="py-3 px-4 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] hover:border-[var(--blue)] text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+              className="min-h-[46px] py-3 px-4 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] hover:border-[var(--blue)] text-sm font-medium flex items-center justify-center gap-2 transition-colors"
             >
               <Settings className="w-4 h-4 text-[var(--blue)]" />
               Настроить в ТО
@@ -637,7 +795,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
           <div className="flex items-center justify-between gap-1">
             <span className="text-xs text-[var(--muted)]">Средний расход</span>
             {prefs.fuelPrice > 0 && (
-              <span className="text-[0.6875rem] text-[var(--muted)] tabular-nums">{prefs.fuelPrice} {curSym}/л</span>
+              <span className="text-xs text-[var(--muted)] tabular-nums">{prefs.fuelPrice} {curSym}/л</span>
             )}
           </div>
           <b className="block text-xl font-bold tabular-nums">{avgCons !== null ? `${avgCons.toFixed(1)} л/100` : '—'}</b>
@@ -663,7 +821,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
               onClose();
               onOpenRoadTrip();
             }}
-            className="w-full py-3 px-4 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-90"
+            className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-90"
           >
             В дальнюю дорогу
           </button>
@@ -673,7 +831,7 @@ export const Dialogs: React.FC<DialogsProps> = ({
             onResetTrip();
             onToast('Счётчик поездки сброшен', { sev: 'ok' });
           }}
-          className="w-full py-3 px-4 rounded-xl bg-[var(--panel2)] text-sm font-medium flex items-center justify-center gap-2 hover:text-[#ff5a5f]"
+          className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[var(--panel2)] text-sm font-medium flex items-center justify-center gap-2 hover:text-[var(--bad)]"
         >
           <RotateCcw className="w-4 h-4" /> Сбросить текущую поездку
         </button>

@@ -234,14 +234,14 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
             {!obd.tx ? (
               <>
                 {prefs.obd && (
                   <button
                     onClick={() => obdManager.start('known')}
                     disabled={obd.busy}
-                    className="px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs md:text-sm font-medium flex items-center gap-1.5"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs md:text-sm font-medium flex items-center gap-1.5"
                   >
                     <Bluetooth className="w-4 h-4" />
                     Подключить {prefs.obd.name}
@@ -250,23 +250,23 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                 <button
                   onClick={() => obdManager.start('new')}
                   disabled={obd.busy}
-                  className="px-3.5 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] text-xs md:text-sm font-medium flex items-center gap-1.5"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] text-xs md:text-sm font-medium flex items-center gap-1.5"
                 >
                   <Bluetooth className="w-4 h-4 text-[var(--blue)]" />
                   Выбрать адаптер
                 </button>
                 <button
                   onClick={() => obdManager.toggleDemo()}
-                  className="px-3.5 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] text-xs md:text-sm font-medium flex items-center gap-1.5"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] text-xs md:text-sm font-medium flex items-center gap-1.5"
                 >
-                  <Play className="w-4 h-4 text-[#35d66b]" />
+                  <Play className="w-4 h-4 text-[var(--ok)]" />
                   Демо
                 </button>
               </>
             ) : (
               <button
                 onClick={() => obdManager.stop()}
-                className="px-3.5 py-2 rounded-xl bg-[#ff5a5f]/15 text-[#ff5a5f] text-xs md:text-sm font-medium"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bad)]/15 text-[var(--bad)] text-xs md:text-sm font-medium"
               >
                 Отключить
               </button>
@@ -275,7 +275,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
               <button
                 type="button"
                 onClick={onOpenPdfReport}
-                className="px-3 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] hover:border-[var(--blue)] text-xs md:text-sm font-medium flex items-center gap-1.5"
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] hover:border-[var(--blue)] text-xs md:text-sm font-medium flex items-center gap-1.5"
                 title="Сформировать PDF-отчёт о состоянии автомобиля"
               >
                 <FileText className="w-4 h-4 text-[var(--blue)]" />
@@ -286,7 +286,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
               <button
                 type="button"
                 onClick={onOpenTpms}
-                className="px-3 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] hover:border-[var(--blue)] text-xs md:text-sm font-medium flex items-center gap-1.5"
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] hover:border-[var(--blue)] text-xs md:text-sm font-medium flex items-center gap-1.5"
                 title="Давление в шинах (TPMS)"
               >
                 <Disc className="w-4 h-4 text-[var(--blue)]" />
@@ -296,7 +296,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
             <button
               onClick={onClose}
               aria-label="Закрыть телеметрию"
-              className="grid place-items-center w-10 h-10 rounded-xl bg-[var(--panel2)] hover:opacity-80"
+              className="grid place-items-center w-11 h-11 rounded-xl bg-[var(--panel2)] hover:opacity-80"
             >
               <X className="w-5 h-5" />
             </button>
@@ -325,7 +325,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
           <button
             onClick={handleScanDtc}
             disabled={obd.dtcBusy}
-            className="ml-auto px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs md:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap hover:opacity-90 disabled:opacity-60 shrink-0"
+            className="ml-auto min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs md:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap hover:opacity-90 disabled:opacity-60 shrink-0"
           >
             {obd.dtcBusy ? (
               <RefreshCw className="w-4 h-4 animate-spin" />
@@ -354,7 +354,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
           )}
 
           {!navBle && !obd.demo && (
-            <div className="p-4 rounded-2xl bg-[#f5b82e]/10 border border-[#f5b82e]/30 text-sm text-[var(--text)]">
+            <div className="p-4 rounded-2xl bg-[var(--warn)]/10 border border-[var(--warn)]/30 text-sm text-[var(--text)]">
               Web Bluetooth недоступен в этом браузере (требуется Chrome по HTTPS на Android или ПК и адаптер ELM327 BLE 4.0+). Для проверки интерфейса можно использовать кнопку «Демо».
             </div>
           )}
@@ -375,7 +375,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                   <span className="text-xs text-[var(--muted)]">Обороты</span>
                   {(() => {
                     const lvl = evaluateObdMetricLevel('rpm', obd.v.rpm, prefs.obdThresholds, prefs.obdAlertsOn !== false);
-                    const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : '';
+                    const cls = lvl === 'bad' ? 'text-[var(--bad)]' : lvl === 'warn' ? 'text-[var(--warn)]' : '';
                     return (
                       <div className={`text-3xl font-bold tabular-nums mt-1 ${cls}`}>
                         {fmtPidVal('rpm', obd.v.rpm)} <span className="text-sm font-normal">об/мин</span>
@@ -389,7 +389,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                   <span className="text-xs text-[var(--muted)]">Охлаждающая жидкость</span>
                   {(() => {
                     const lvl = evaluateObdMetricLevel('coolant', obd.v.tmp, prefs.obdThresholds, prefs.obdAlertsOn !== false);
-                    const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : '';
+                    const cls = lvl === 'bad' ? 'text-[var(--bad)]' : lvl === 'warn' ? 'text-[var(--warn)]' : '';
                     return (
                       <div className={`text-3xl font-bold tabular-nums mt-1 ${cls}`}>
                         {fmtPidVal('tmp', obd.v.tmp)} <span className="text-sm font-normal">{tuLabel}</span>
@@ -403,7 +403,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                   <span className="text-xs text-[var(--muted)]">Бортсеть</span>
                   {(() => {
                     const lvl = evaluateObdMetricLevel('voltage', obd.v.volt, prefs.obdThresholds, prefs.obdAlertsOn !== false);
-                    const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : '';
+                    const cls = lvl === 'bad' ? 'text-[var(--bad)]' : lvl === 'warn' ? 'text-[var(--warn)]' : '';
                     return (
                       <div className={`text-3xl font-bold tabular-nums mt-1 ${cls}`}>
                         {fmtPidVal('volt', obd.v.volt)} <span className="text-sm font-normal">В</span>
@@ -419,14 +419,14 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                 <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <span className="text-xs text-[var(--muted)] block">Check Engine (MIL)</span>
-                    <b className={`text-sm font-semibold ${obd.mil?.on ? 'text-[#ff5a5f]' : 'text-[#35d66b]'}`}>
+                    <b className={`text-sm font-semibold ${obd.mil?.on ? 'text-[var(--bad)]' : 'text-[var(--ok)]'}`}>
                       {obd.mil ? (obd.mil.on ? `Горит · кодов: ${obd.mil.n}` : 'В норме') : '—'}
                     </b>
                   </div>
                   <button
                     onClick={handleScanDtc}
                     disabled={obd.dtcBusy}
-                    className="px-3 py-1.5 rounded-lg bg-[var(--panel)] border border-[var(--bd)] hover:border-[var(--blue)] text-xs font-medium flex items-center gap-1.5 shrink-0"
+                    className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[var(--panel)] border border-[var(--bd)] hover:border-[var(--blue)] text-xs font-medium flex items-center gap-1.5 shrink-0"
                   >
                     <ScanSearch className="w-3.5 h-3.5 text-[var(--blue)]" />
                     DTC
@@ -476,14 +476,14 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                       ? p.k
                       : null;
                   const lvl = thKey ? evaluateObdMetricLevel(thKey, val, prefs.obdThresholds, prefs.obdAlertsOn !== false) : 'ok';
-                  const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : '';
+                  const cls = lvl === 'bad' ? 'text-[var(--bad)]' : lvl === 'warn' ? 'text-[var(--warn)]' : '';
                   return (
                     <div key={p.k} className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
                       <span className="text-xs text-[var(--muted)]">{p.n}</span>
                       <div className={`text-xl font-bold tabular-nums mt-1 ${cls}`}>
                         {fmtPidVal(p.k, val)} <span className="text-xs font-normal text-[var(--muted)]">{pidUnit(p.k)}</span>
                       </div>
-                      {mm && <span className="text-[0.6875rem] text-[var(--muted)] tabular-nums mt-0.5">{mm}</span>}
+                      {mm && <span className="text-xs text-[var(--muted)] tabular-nums mt-0.5">{mm}</span>}
                       <Sparkline data={obd.h[p.k] || []} />
                     </div>
                   );
@@ -517,7 +517,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                 <button
                   onClick={() => obdManager.askClearDtc(true)}
                   disabled={obd.dtcBusy || !obd.tx}
-                  className="px-4 py-2.5 rounded-xl bg-[#ff5a5f]/15 text-[#ff5a5f] text-sm font-medium ml-auto disabled:opacity-50"
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[var(--bad)]/15 text-[var(--bad)] text-sm font-medium ml-auto disabled:opacity-50"
                 >
                   Сбросить ошибки (04)
                 </button>
@@ -526,7 +526,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
               {!obd.tx && (
                 <div className="p-4 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">
-                    <AlertTriangle className="w-5 h-5 text-[#f5b82e] shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-5 h-5 text-[var(--warn)] shrink-0 mt-0.5" />
                     <div>
                       <div className="text-sm font-semibold">Адаптер OBD-II не подключён</div>
                       <div className="text-xs text-[var(--muted)] mt-0.5">
@@ -538,16 +538,16 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                     <button
                       onClick={() => obdManager.start(prefs.obd ? 'known' : 'new')}
                       disabled={obd.busy}
-                      className="px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium flex items-center gap-1.5"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium flex items-center gap-1.5"
                     >
                       <Bluetooth className="w-3.5 h-3.5" />
                       {prefs.obd ? `Подключить ${prefs.obd.name}` : 'Выбрать адаптер'}
                     </button>
                     <button
                       onClick={() => obdManager.toggleDemo()}
-                      className="px-3.5 py-2 rounded-xl bg-[var(--panel)] border border-[var(--bd)] text-xs font-medium flex items-center gap-1.5 hover:border-[var(--blue)]"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--panel)] border border-[var(--bd)] text-xs font-medium flex items-center gap-1.5 hover:border-[var(--blue)]"
                     >
-                      <Play className="w-3.5 h-3.5 text-[#35d66b]" />
+                      <Play className="w-3.5 h-3.5 text-[var(--ok)]" />
                       Запустить Демо
                     </button>
                   </div>
@@ -555,20 +555,20 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
               )}
 
               {obd.clr && (
-                <div className="p-4 rounded-2xl bg-[#ff5a5f]/15 border border-[#ff5a5f]/40 flex flex-wrap items-center justify-between gap-3">
+                <div className="p-4 rounded-2xl bg-[var(--bad)]/15 border border-[var(--bad)]/40 flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm">
                     Сброс удалит коды неисправностей и погасит Check Engine. Устраните причину перед сбросом.
                   </span>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => obdManager.clearDtc()}
-                      className="px-3.5 py-2 rounded-xl bg-[#ff5a5f] text-white text-xs font-semibold"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--bad)] text-white text-xs font-semibold"
                     >
                       Подтвердить сброс
                     </button>
                     <button
                       onClick={() => obdManager.askClearDtc(false)}
-                      className="px-3.5 py-2 rounded-xl bg-[var(--panel2)] text-xs font-medium"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--panel2)] text-xs font-medium"
                     >
                       Отмена
                     </button>
@@ -614,8 +614,8 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                       <span
                         className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${
                           totalDtcCount === 0
-                            ? 'bg-[#35d66b]/15 text-[#35d66b]'
-                            : 'bg-[#f5a623]/15 text-[#f5a623]'
+                            ? 'bg-[var(--ok)]/15 text-[var(--ok)]'
+                            : 'bg-[var(--warn)]/15 text-[var(--warn)]'
                         }`}
                       >
                         {totalDtcCount === 0 ? 'Ошибок: 0' : `Найдено кодов: ${totalDtcCount}`}
@@ -641,8 +641,8 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                   </div>
 
                   {totalDtcCount === 0 ? (
-                    <div className="p-5 rounded-2xl bg-[#35d66b]/10 border border-[#35d66b]/30 flex items-center gap-3.5">
-                      <CheckCircle2 className="w-6 h-6 text-[#35d66b] shrink-0" />
+                    <div className="p-5 rounded-2xl bg-[var(--ok)]/10 border border-[var(--ok)]/30 flex items-center gap-3.5">
+                      <CheckCircle2 className="w-6 h-6 text-[var(--ok)] shrink-0" />
                       <div>
                         <div className="text-sm font-semibold">Коды неисправностей отсутствуют</div>
                         <div className="text-xs text-[var(--muted)] mt-0.5">
@@ -686,10 +686,10 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                                       >
                                         {code}
                                       </b>
-                                      <span className="px-2 py-0.5 rounded-md bg-[var(--panel)] border border-[var(--bd)] text-[0.6875rem] font-medium text-[var(--muted)]">
+                                      <span className="px-2 py-0.5 rounded-md bg-[var(--panel)] border border-[var(--bd)] text-xs font-medium text-[var(--muted)]">
                                         {dtcSubsystem(code)}
                                       </span>
-                                      <span className="px-2 py-0.5 rounded-md bg-[var(--panel)] text-[0.6875rem] font-mono text-[var(--muted)]">
+                                      <span className="px-2 py-0.5 rounded-md bg-[var(--panel)] text-xs font-mono text-[var(--muted)]">
                                         {grp.badge}
                                       </span>
                                     </div>
@@ -726,7 +726,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {obd.ff.vals.map(([k, v]) => (
                         <div key={k} className="p-2.5 rounded-xl bg-[var(--panel)]">
-                          <span className="text-[0.6875rem] text-[var(--muted)] block">{k}</span>
+                          <span className="text-xs text-[var(--muted)] block">{k}</span>
                           <b className="text-sm tabular-nums">{v}</b>
                         </div>
                       ))}
@@ -742,7 +742,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                     {obd.rdy.items.map((it) => (
                       <div key={it.n} className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--panel)] text-xs">
                         <span>{it.n}</span>
-                        <b className={it.rdy ? 'text-[#35d66b]' : 'text-[#f5b82e]'}>{it.rdy ? 'Готово' : 'Не завершён'}</b>
+                        <b className={it.rdy ? 'text-[var(--ok)]' : 'text-[var(--warn)]'}>{it.rdy ? 'Готово' : 'Не завершён'}</b>
                       </div>
                     ))}
                   </div>
@@ -806,7 +806,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                     className="px-3 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm"
                   />
                 </div>
-                <button type="submit" className="px-4 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-medium">
+                <button type="submit" className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-medium">
                   Добавить PID в опрос
                 </button>
               </form>
@@ -821,7 +821,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                           type="checkbox"
                           checked={cp.enabled}
                           onChange={() => onToggleCustomPid(cp.id)}
-                          className="w-5 h-5 accent-[var(--blue)]"
+                          className="w-5 h-5 accent-[var(--blue)] shrink-0"
                         />
                         <div className="flex-1 min-w-0">
                           <b className="block text-sm truncate">{cp.name}</b>
@@ -836,7 +836,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                         <button
                           onClick={() => onDeleteCustomPid(cp.id)}
                           aria-label="Удалить PID"
-                          className="p-2 text-[var(--muted)] hover:text-[#ff5a5f]"
+                          className="w-11 h-11 grid place-items-center rounded-xl text-[var(--muted)] hover:text-[var(--bad)] shrink-0"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -851,22 +851,27 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
           {tab === 'log' && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="px-3 py-1.5 rounded-lg bg-[var(--panel2)] tabular-nums">
+                <span className="min-h-[44px] flex items-center px-3 py-1.5 rounded-xl bg-[var(--panel2)] tabular-nums">
                   TX: {obd.n.tx} · RX: {obd.n.ok} · Таймауты: {obd.n.to}
                 </span>
-                <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[var(--panel2)] cursor-pointer">
-                  <input type="checkbox" checked={obd.showPoll} onChange={() => obdManager.toggleShowPoll()} />
+                <label className="min-h-[44px] flex items-center gap-2 px-3 py-2 rounded-xl bg-[var(--panel2)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={obd.showPoll}
+                    onChange={() => obdManager.toggleShowPoll()}
+                    className="w-5 h-5 accent-[var(--blue)]"
+                  />
                   Показывать фоновый опрос
                 </label>
                 <button
                   onClick={handleCopyLog}
-                  className="px-3 py-1.5 rounded-lg bg-[var(--panel2)] flex items-center gap-1.5 hover:opacity-80"
+                  className="min-h-[44px] px-3 py-2 rounded-xl bg-[var(--panel2)] flex items-center gap-1.5 hover:opacity-80"
                 >
                   <Clipboard className="w-3.5 h-3.5" /> Копировать
                 </button>
                 <button
                   onClick={handleDownloadReport}
-                  className="px-3 py-1.5 rounded-lg bg-[var(--panel2)] hover:opacity-80 flex items-center gap-1.5"
+                  className="min-h-[44px] px-3 py-2 rounded-xl bg-[var(--panel2)] hover:opacity-80 flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" /> Отчёт (.txt)
                 </button>
@@ -874,14 +879,14 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                   <button
                     type="button"
                     onClick={onOpenPdfReport}
-                    className="px-3 py-1.5 rounded-lg bg-[var(--blue)] text-[var(--onb)] flex items-center gap-1.5 font-medium"
+                    className="min-h-[44px] px-3 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] flex items-center gap-1.5 font-medium"
                   >
                     <FileText className="w-3.5 h-3.5" /> PDF-отчёт
                   </button>
                 )}
                 <button
                   onClick={() => obdManager.clearLog()}
-                  className="px-3 py-1.5 rounded-lg bg-[var(--panel2)] text-[var(--muted)] ml-auto"
+                  className="min-h-[44px] px-3 py-2 rounded-xl bg-[var(--panel2)] text-[var(--muted)] ml-auto"
                 >
                   Очистить
                 </button>
@@ -893,7 +898,7 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                   .map((x, idx) => {
                     const d = new Date(x.t);
                     const col =
-                      x.k === 'err' ? 'text-[#ff5a5f]' : x.k === 'tx' ? 'text-[var(--blue)]' : x.k === 'mark' ? 'text-[#35d66b]' : 'text-[var(--text)]';
+                      x.k === 'err' ? 'text-[var(--bad)]' : x.k === 'tx' ? 'text-[var(--blue)]' : x.k === 'mark' ? 'text-[var(--ok)]' : 'text-[var(--text)]';
                     return (
                       <div key={idx} className={col}>
                         <span className="text-[var(--muted)]">

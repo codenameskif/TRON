@@ -79,6 +79,16 @@ export function getGreetingIconKey(now: Date = new Date()): string {
 }
 
 export function hexLuminance(hex: string): number {
-  const n = parseInt(hex.slice(1), 16);
-  return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 255000;
+  const clean = hex.replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const n = parseInt(full, 16);
+  const toLin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const r = toLin((n >> 16) & 255);
+  const g = toLin((n >> 8) & 255);
+  const b = toLin(n & 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
+

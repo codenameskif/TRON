@@ -427,6 +427,7 @@ export const OpenFreeVectorMap: React.FC<{
   orsApiKey?: string;
   expanded?: boolean;
   onRouteSummary?: (summary: VectorRouteSummary | null) => void;
+  onRouteError?: (err: string | null) => void;
   onFallbackToRaster?: () => void;
 }> = ({
   theme,
@@ -446,6 +447,7 @@ export const OpenFreeVectorMap: React.FC<{
   orsApiKey,
   expanded,
   onRouteSummary,
+  onRouteError,
   onFallbackToRaster,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -623,10 +625,18 @@ export const OpenFreeVectorMap: React.FC<{
       }
     });
 
-    const ro = new ResizeObserver(() => map.resize());
+    let resizeRaf = 0;
+    const ro = new ResizeObserver(() => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        map.resize();
+      });
+    });
     ro.observe(el);
 
     return () => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
       if (carHeadingRafRef.current !== null) {
         cancelAnimationFrame(carHeadingRafRef.current);
         carHeadingRafRef.current = null;
@@ -796,9 +806,11 @@ export const OpenFreeVectorMap: React.FC<{
     if (!destination) {
       cleanupRoute();
       onRouteSummary?.(null);
+      onRouteError?.(null);
       return;
     }
 
+    onRouteError?.(null);
     cleanupRoute();
     const pinEl = document.createElement('div');
     pinEl.style.width = '24px';
@@ -834,7 +846,12 @@ export const OpenFreeVectorMap: React.FC<{
 
     let cancelled = false;
     computeOsmRoute(activeLat, activeLon, destination.lat, destination.lng, orsApiKey).then((res) => {
-      if (cancelled || !res) return;
+      if (cancelled) return;
+      if (!res) {
+        onRouteError?.('Маршрут по прямой (нет связи с сервером маршрутизации)');
+        return;
+      }
+      onRouteError?.(null);
       const routeCoords = res.coords.map(([la, lo]): [number, number] => [lo, la]);
       setRouteLine(routeCoords, false);
 
@@ -851,6 +868,7 @@ export const OpenFreeVectorMap: React.FC<{
     return () => {
       cancelled = true;
       cleanupRoute();
+      onRouteError?.(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destination, orsApiKey]);

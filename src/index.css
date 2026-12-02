@@ -18,22 +18,25 @@ html.vt *, html.vt *::before, html.vt *::after { transition: none !important; }
   --bg: #1c1e27;
   --panel: #262935;
   --panel2: #2f323f;
-  --muted: #8a8fa3;
+  --muted: #9ca2b8;
   --text: #f2f4fa;
   --green: #35d66b;
+  --ok: #35d66b;
+  --warn: #f5c02e;
+  --bad: #ff6b70;
   --bd: #383c4c;
   --track: #3d4254;
   --field: #2f323f;
   --ico2: #c4c9d8;
-  --ico: #8a8fa3;
-  --dim: #5a5f75;
+  --ico: #9ca2b8;
+  --dim: #787e96;
   --pbg: #2b2e3bf7;
   --pbd: #383c4c;
   --psep: #454a5e;
   --pgt: #454a5e;
   --pt: #f2f4fa;
-  --tt: #a0a6b8;
-  --nv: #8a8fa3;
+  --tt: #b2b8ca;
+  --nv: #9ca2b8;
   --seg: #3d4254;
   --seg-track: #13161f;
   --seg-thumb: #242836;
@@ -46,13 +49,13 @@ html.vt *, html.vt *::before, html.vt *::after { transition: none !important; }
   --car3: #171a24;
   --car4: #2a3040;
   --car5: #12141b;
-  --blue: #2e7bff;
+  --blue: #2267eb;
   --onb: #ffffff;
   --chipt: #c4c9d8;
   --chipont: color-mix(in srgb, var(--blue) 50%, #fff);
-  --warm: #ff6262;
+  --warm: #ff6b70;
   --r: 1.25rem;
-  --fs: 0.85;
+  --fs: 1;
   --ff: 'Oswald', 'DM Sans', system-ui, sans-serif;
 }
 
@@ -61,22 +64,25 @@ html[data-theme="light"] {
   --bg: #d8dfec;
   --panel: #f4f6fa;
   --panel2: #e5eaf3;
-  --muted: #586075;
+  --muted: #4b5368;
   --text: #151926;
-  --green: #169c4c;
+  --green: #15803d;
+  --ok: #15803d;
+  --warn: #9a5b00;
+  --bad: #c81e2b;
   --bd: #cbd4e4;
   --track: #c2cce0;
   --field: #dce2ee;
   --ico2: #343a50;
-  --ico: #687086;
-  --dim: #959eb3;
+  --ico: #586075;
+  --dim: #6f778d;
   --pbg: #f4f6faf9;
   --pbd: #cbd4e4;
   --psep: #cbd4e4;
   --pgt: #c2cce0;
   --pt: #151926;
-  --tt: #586075;
-  --nv: #646c82;
+  --tt: #4b5368;
+  --nv: #525b70;
   --seg: #f4f6fa;
   --seg-track: #d7dfec;
   --seg-thumb: #f8fafe;
@@ -91,7 +97,7 @@ html[data-theme="light"] {
   --car5: #a4b1c4;
   --chipt: #343a50;
   --chipont: color-mix(in srgb, var(--blue) 78%, #000);
-  --warm: #d43a3a;
+  --warm: #c81e2b;
 }
 
 * {
@@ -118,7 +124,7 @@ body {
   user-select: none;
 }
 
-@media (max-width: 599px), (orientation: portrait) {
+@media (max-width: 599px), (orientation: portrait), (max-height: 540px) {
   body {
     overflow: auto;
   }
@@ -127,10 +133,10 @@ body {
 @media (min-width: 1024px), (orientation: landscape) and (min-width: 600px) {
   .cockpit-shell {
     height: 100dvh;
-    padding-left: 0.875rem;
-    padding-right: 0.875rem;
   }
   .cockpit-grid {
+    padding-left: 0.875rem;
+    padding-right: 0.875rem;
     grid-template-columns: auto minmax(0, 44fr) minmax(0, 56fr);
     grid-template-rows: minmax(0, 1fr);
   }
@@ -147,6 +153,18 @@ body {
   .cockpit-panel-expanded {
     grid-column: span 2 / span 2;
   }
+}
+
+@media (max-height: 540px) {
+  .cockpit-shell {
+    height: auto;
+    min-height: 100dvh;
+  }
+}
+
+.scroll-fade-x {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%);
 }
 
 button:focus-visible,

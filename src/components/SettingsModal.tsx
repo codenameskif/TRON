@@ -58,13 +58,20 @@ import {
   X,
 } from 'lucide-react';
 import {
+  type AndroidApkUpdateStatus,
   type AndroidAppInfo,
   type ExternalMediaSessionState,
+  canInstallAndroidPackages,
   getAndroidMediaBridgeCapabilities,
+  getNativeApkUpdateStatus,
+  hasNativeApkUpdater,
   isAndroidApk,
   openAndroidHomeChooser,
   openAndroidSystemSettings,
+  openExternalBrowserUrl,
   openExternalMediaListenerSettingsDetailed,
+  openInstallUnknownAppsSettings,
+  startNativeApkUpdate,
 } from '../services/androidBridge';
 import type {
   CityCoord,
@@ -313,6 +320,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [refreshingWeb, setRefreshingWeb] = useState(false);
+  const nativeApkUpdater = React.useMemo(() => hasNativeApkUpdater(), []);
+  const [canInstallApkPackages, setCanInstallApkPackages] = useState<boolean>(() =>
+    canInstallAndroidPackages()
+  );
+  const [apkUpdateStatus, setApkUpdateStatus] = useState<AndroidApkUpdateStatus | null>(() =>
+    getNativeApkUpdateStatus()
+  );
   const [showLangPicker, setShowLangPicker] = useState(false);
   const [autoBackupMeta, setAutoBackupMeta] = useState<{ savedAt: number } | null>(() => loadAutoBackupMeta());
   const [editingThresholdKey, setEditingThresholdKey] = useState<ObdThresholdKey | null>(null);
@@ -322,6 +336,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
   );
 
   const wasOpenRef = useRef(open);
+
+  React.useEffect(() => {
+    if (!open || cat !== 'apk' || !nativeApkUpdater) return;
+    const syncStatus = () => {
+      setCanInstallApkPackages(canInstallAndroidPackages());
+      const st = getNativeApkUpdateStatus();
+      if (st) setApkUpdateStatus(st);
+    };
+    syncStatus();
+    window.addEventListener('focus', syncStatus);
+    const active =
+      apkUpdateStatus?.state === 'downloading' || apkUpdateStatus?.state === 'verifying';
+    const timer = active ? window.setInterval(syncStatus, 250) : undefined;
+    return () => {
+      window.removeEventListener('focus', syncStatus);
+      if (timer !== undefined) window.clearInterval(timer);
+    };
+  }, [open, cat, nativeApkUpdater, apkUpdateStatus?.state]);
+
+  const handleStartNativeApkUpdate = React.useCallback(
+    (apkUrl: string, versionLabel: string) => {
+      if (!nativeApkUpdater) return;
+      const allowed = canInstallAndroidPackages();
+      setCanInstallApkPackages(allowed);
+      if (!allowed) {
+        openInstallUnknownAppsSettings();
+        setApkUpdateStatus({
+          state: 'permission_required',
+          progress: 0,
+          downloadedBytes: 0,
+          totalBytes: 0,
+          version: versionLabel,
+          error: 'Разрешите установку приложений из этого источника в настройках Android и нажмите кнопку снова.',
+        });
+        onToast('Разрешите установку из неизвестных источников для TRON', { sev: 'info' });
+        return;
+      }
+      const started = startNativeApkUpdate(apkUrl, versionLabel);
+      const st = getNativeApkUpdateStatus();
+      if (st) setApkUpdateStatus(st);
+      if (!started) {
+        onToast(st?.error || 'Не удалось запустить загрузку APK', { sev: 'warn' });
+      }
+    },
+    [nativeApkUpdater, onToast]
+  );
 
   const handleCheckGitHubUpdates = React.useCallback(async () => {
     if (checkingUpdate) return;
@@ -584,7 +644,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
           <button
             onClick={onClose}
             aria-label="Закрыть настройки"
-            className="grid place-items-center w-10 h-10 rounded-xl bg-[var(--panel2)] hover:opacity-80 shrink-0"
+            className="grid place-items-center w-11 h-11 rounded-xl bg-[var(--panel2)] hover:opacity-80 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -678,7 +738,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                         onClick={() => setField('acc', i)}
                         title={name}
                         aria-label={name}
-                        className={`w-9 h-9 rounded-full transition-transform ${
+                        className={`w-11 h-11 rounded-full transition-transform ${
                           prefs.acc === i ? 'ring-2 ring-white ring-offset-2 ring-offset-[var(--panel2)] scale-110' : ''
                         }`}
                         style={{ background: hex }}
@@ -811,8 +871,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                     </div>
 
                     {prefs.lastFps != null && classifyFps(prefs.lastFps).low && prefs.effects !== 'off' && (
-                      <div className="px-4 py-3 bg-[#f5c02e]/10 flex flex-wrap items-center justify-between gap-2.5">
-                        <span className="text-xs text-[#f5c02e] font-medium">
+                      <div className="px-4 py-3 bg-[var(--warn)]/12 flex flex-wrap items-center justify-between gap-2.5">
+                        <span className="text-xs text-[var(--warn)] font-medium">
                           Низкая частота кадров ({prefs.lastFps} кадров/с). Рекомендуется отключить эффекты для плавности.
                         </span>
                         <button
@@ -821,7 +881,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                             setField('effects', 'off');
                             onToast('Эффекты отключены', { sev: 'ok' });
                           }}
-                          className="px-3 py-1.5 rounded-lg bg-[#f5c02e] text-[#141720] text-xs font-semibold shrink-0 hover:brightness-105"
+                          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[var(--warn)] text-[#141720] text-xs font-semibold shrink-0 hover:brightness-105"
                         >
                           Отключить эффекты
                         </button>
@@ -1016,7 +1076,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                   return (
                   <div className="space-y-4">
                     <div className="p-3 rounded-2xl bg-[var(--bg)]/70 border border-[var(--bd)] space-y-2">
-                      <div className="flex items-center justify-between text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
+                      <div className="flex items-center justify-between text-xs uppercase tracking-wider text-[var(--muted)]">
                         <span>Текущий порядок в строке</span>
                         <span className="tabular-nums">{activeOrder.length} активн.</span>
                       </div>
@@ -1112,23 +1172,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                 iconEditMode ? 'touch-none' : 'touch-pan-y'
                               }`}
                             >
-                              {ids.map((id) => {
+                              {ids.map((id, idx) => {
                                 const meta = STATUS_ICON_META[id];
                                 if (!meta) return null;
                                 const enabled = !hiddenSet.has(id);
                                 const isDragging = dragIconId === id;
+                                const prevId = idx > 0 ? ids[idx - 1] : null;
+                                const nextId = idx < ids.length - 1 ? ids[idx + 1] : null;
                                 return (
-                                  <button
+                                  <div
                                     key={id}
-                                    type="button"
+                                    role={iconEditMode ? undefined : 'button'}
+                                    tabIndex={iconEditMode ? undefined : 0}
                                     data-sb-icon-id={id}
                                     onPointerDown={(e) => handleIconPointerDown(id, e)}
                                     onClick={() => {
                                       if (suppressNextClickRef.current || iconEditMode) return;
                                       toggleBarIcon(id);
                                     }}
-                                    aria-pressed={enabled}
-                                    className={`flex items-center gap-3 min-h-[64px] px-4 py-3 rounded-2xl border text-left transition-all ${
+                                    onKeyDown={(e) => {
+                                      if (iconEditMode) return;
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        toggleBarIcon(id);
+                                      }
+                                    }}
+                                    aria-pressed={iconEditMode ? undefined : enabled}
+                                    className={`flex items-center gap-2.5 min-h-[64px] px-3.5 py-3 rounded-2xl border text-left transition-all ${
                                       iconEditMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
                                     } ${
                                       isDragging
@@ -1149,9 +1219,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                       {meta.label}
                                     </span>
                                     {iconEditMode && (
-                                      <GripVertical className="w-4 h-4 shrink-0 text-[var(--muted)]" />
+                                      <div className="flex items-center gap-0.5 shrink-0">
+                                        <button
+                                          type="button"
+                                          disabled={!prevId}
+                                          onPointerDown={(e) => e.stopPropagation()}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (prevId) moveBarIcon(id, prevId);
+                                          }}
+                                          aria-label={`Переместить «${meta.label}» выше`}
+                                          className="w-9 h-9 rounded-lg grid place-items-center text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--field)] disabled:opacity-30"
+                                        >
+                                          <ChevronUp className="w-4 h-4" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={!nextId}
+                                          onPointerDown={(e) => e.stopPropagation()}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (nextId) moveBarIcon(id, nextId);
+                                          }}
+                                          aria-label={`Переместить «${meta.label}» ниже`}
+                                          className="w-9 h-9 rounded-lg grid place-items-center text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--field)] disabled:opacity-30"
+                                        >
+                                          <ChevronDown className="w-4 h-4" />
+                                        </button>
+                                        <GripVertical className="w-4 h-4 shrink-0 text-[var(--muted)] ml-0.5" aria-hidden="true" />
+                                      </div>
                                     )}
-                                  </button>
+                                  </div>
                                 );
                               })}
                             </div>
@@ -1486,7 +1584,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                             <button
                               type="button"
                               onClick={() => offlineAbortRef.current?.abort()}
-                              className="px-3.5 py-2 min-h-[38px] rounded-xl bg-[#ff5a5f] text-white text-xs font-medium shrink-0"
+                              className="px-3.5 py-2 min-h-[44px] rounded-xl bg-[var(--bad)] text-white text-xs font-medium shrink-0"
                             >
                               Отмена ({offlineDlProgress.done}/{offlineDlProgress.total})
                             </button>
@@ -1494,7 +1592,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                             <button
                               type="button"
                               onClick={handleDownloadRegion}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium shrink-0"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium shrink-0"
                             >
                               <Download className="w-3.5 h-3.5" />
                               <span>{hasLegacyCache ? 'Обновить кэш' : `Скачать (~${estTiles})`}</span>
@@ -1510,7 +1608,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                 onToast('Офлайн-кэш карты очищен', { sev: 'info' });
                               }}
                               aria-label="Очистить кэш карты"
-                              className="p-2 min-h-[38px] min-w-[38px] grid place-items-center rounded-xl bg-[var(--panel2)] text-[#ff5a5f] hover:opacity-80"
+                              className="p-2 min-h-[44px] min-w-[44px] grid place-items-center rounded-xl bg-[var(--panel2)] text-[var(--bad)] hover:opacity-80"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -1554,7 +1652,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                           <button
                             type="button"
                             onClick={() => offlineMapInputRef.current?.click()}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl bg-[var(--panel2)] text-[var(--text)] border border-[var(--bd)] text-xs font-medium hover:opacity-90"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl bg-[var(--panel2)] text-[var(--text)] border border-[var(--bd)] text-xs font-medium hover:opacity-90"
                           >
                             <FolderOpen className="w-3.5 h-3.5" />
                             <span>{prefs.map.offlineFile ? 'Заменить' : 'Выбрать файл'}</span>
@@ -1571,7 +1669,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                 onToast('Файл офлайн-карты удалён', { sev: 'info' });
                               }}
                               aria-label="Удалить файл офлайн-карты"
-                              className="p-2 min-h-[40px] min-w-[40px] grid place-items-center rounded-xl bg-[var(--panel2)] text-[#ff5a5f] hover:opacity-80"
+                              className="p-2 min-h-[44px] min-w-[44px] grid place-items-center rounded-xl bg-[var(--panel2)] text-[var(--bad)] hover:opacity-80"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -1744,7 +1842,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                 onUpdatePrefs((p) => ({ ...p, map: { ...p.map, osmOrsApiKey: '' } }));
                                 onToast('Ключ OpenRouteService очищен', { sev: 'info' });
                               }}
-                              className="text-xs text-[#ff5a5f] hover:underline"
+                              className="min-h-[36px] px-2 text-xs text-[var(--bad)] hover:underline"
                             >
                               Очистить
                             </button>
@@ -1765,14 +1863,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                             <button
                               type="button"
                               onClick={() => setShowOsmOrsKey((v) => !v)}
-                              className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                              className="w-9 h-9 grid place-items-center text-[var(--muted)] hover:text-[var(--text)]"
                             >
                               {showOsmOrsKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                             </button>
                           </div>
                           <button
                             type="submit"
-                            className="px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium shrink-0"
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium shrink-0"
                           >
                             Сохранить
                           </button>
@@ -1789,7 +1887,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                             <button
                               type="button"
                               onClick={handleResetApiKey}
-                              className="text-xs text-[#ff5a5f] hover:underline"
+                              className="min-h-[36px] px-2 text-xs text-[var(--bad)] hover:underline"
                             >
                               Очистить
                             </button>
@@ -1899,64 +1997,104 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                   />
                 </div>
 
-                <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium">Город для прогноза</span>
-                    <div className="flex items-center gap-2">
-                      {prefs.wc && gpsActive && (
+                {(() => {
+                  const currentCity = prefs.wc || activeCity;
+                  const isResolvedGpsCity = !prefs.wc && gpsActive && currentCity?.n && currentCity.n !== 'По GPS';
+                  const cityName = prefs.wc
+                    ? prefs.wc.n
+                    : gpsActive
+                    ? isResolvedGpsCity
+                      ? currentCity!.n
+                      : 'Определяется по GPS…'
+                    : currentCity?.n || 'Не выбран';
+                  const citySub = prefs.wc
+                    ? prefs.wc.s
+                      ? `Выбран вручную · ${prefs.wc.s}`
+                      : 'Выбран вручную'
+                    : gpsActive
+                    ? currentCity?.s
+                      ? `В данный момент по GPS · ${currentCity.s}`
+                      : 'В данный момент по GPS'
+                    : prefs.wa
+                    ? `Автоопределение${prefs.wa.s ? ` · ${prefs.wa.s}` : ''}`
+                    : 'Город по умолчанию';
+
+                  return (
+                    <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-sm font-medium">Город для прогноза</span>
                         <button
-                          onClick={() => {
-                            setField('wc', null);
-                            onToast('Используется город по GPS', { sev: 'info' });
-                          }}
-                          className="text-xs text-[var(--blue)] hover:underline"
+                          type="button"
+                          onClick={onRefreshWeather}
+                          className="min-h-[44px] flex items-center gap-1.5 px-3.5 rounded-xl bg-[var(--field)] hover:opacity-85 text-xs font-medium shrink-0"
                         >
-                          Сбросить на GPS
+                          <RefreshCw className="w-3.5 h-3.5" /> Обновить
                         </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--field)] border border-[var(--bd)]/60">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <MapPin className="w-4 h-4 text-[var(--blue)] shrink-0" />
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-[var(--text)] truncate">
+                              {cityName}
+                            </div>
+                            <div className="text-xs text-[var(--muted)] truncate">
+                              {citySub}
+                            </div>
+                          </div>
+                        </div>
+                        {prefs.wc && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setField('wc', null);
+                              onToast(gpsActive ? 'Используется город по GPS' : 'Включён автовыбор города', { sev: 'info' });
+                            }}
+                            className="min-h-[44px] px-3 rounded-xl bg-[var(--panel2)] hover:opacity-85 text-xs font-medium text-[var(--blue)] shrink-0"
+                          >
+                            {gpsActive ? 'Сбросить на GPS' : 'Автовыбор'}
+                          </button>
+                        )}
+                      </div>
+
+                      <form onSubmit={handleCitySearch} className="flex gap-2">
+                        <input
+                          value={cityQuery}
+                          onChange={(e) => setCityQuery(e.target.value)}
+                          placeholder="Поиск города (например: Алматы, Москва)..."
+                          className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm"
+                        />
+                        <button
+                          type="submit"
+                          disabled={citySearching}
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-medium shrink-0"
+                        >
+                          {citySearching ? '...' : 'Найти'}
+                        </button>
+                      </form>
+                      {cityResults.length > 0 && (
+                        <div className="space-y-1.5">
+                          {cityResults.map((c) => (
+                            <button
+                              key={`${c.n}-${c.la}`}
+                              onClick={() => {
+                                setField('wc', c);
+                                setCityResults([]);
+                                setCityQuery('');
+                                onToast(`Город: ${c.n}`, { sev: 'ok' });
+                              }}
+                              className="w-full min-h-[44px] p-2.5 rounded-xl bg-[var(--field)] hover:border-[var(--blue)] border border-transparent text-left text-sm flex items-center justify-between gap-2"
+                            >
+                              <b>{c.n}</b>
+                              <span className="text-xs text-[var(--muted)] tabular-nums">{c.s || `${c.la.toFixed(2)}, ${c.lo.toFixed(2)}`}</span>
+                            </button>
+                          ))}
+                        </div>
                       )}
-                      <button
-                        onClick={onRefreshWeather}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--field)] text-xs font-medium"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" /> Обновить
-                      </button>
                     </div>
-                  </div>
-                  <form onSubmit={handleCitySearch} className="flex gap-2">
-                    <input
-                      value={cityQuery}
-                      onChange={(e) => setCityQuery(e.target.value)}
-                      placeholder="Поиск города (например: Алматы, Москва)..."
-                      className="flex-1 px-3.5 py-2.5 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm"
-                    />
-                    <button
-                      type="submit"
-                      disabled={citySearching}
-                      className="px-4 py-2.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-sm font-medium"
-                    >
-                      {citySearching ? '...' : 'Найти'}
-                    </button>
-                  </form>
-                  {cityResults.length > 0 && (
-                    <div className="space-y-1.5">
-                      {cityResults.map((c) => (
-                        <button
-                          key={`${c.n}-${c.la}`}
-                          onClick={() => {
-                            setField('wc', c);
-                            setCityResults([]);
-                            setCityQuery('');
-                            onToast(`Город: ${c.n}`, { sev: 'ok' });
-                          }}
-                          className="w-full p-2.5 rounded-xl bg-[var(--field)] hover:border-[var(--blue)] border border-transparent text-left text-sm flex justify-between"
-                        >
-                          <b>{c.n}</b>
-                          <span className="text-xs text-[var(--muted)]">{c.s || `${c.la.toFixed(2)}, ${c.lo.toFixed(2)}`}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                  );
+                })()}
               </>
               );
             })()}
@@ -2552,7 +2690,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                   updateTireCfg({ winterStartDay: nextD });
                                 }}
                                 aria-label="День зимней (плюс)"
-                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                                className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel2)]"
                               >
                                 <ChevronUp className="w-4 h-4" />
                               </button>
@@ -2565,7 +2703,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                   updateTireCfg({ winterStartDay: nextD });
                                 }}
                                 aria-label="День зимней (минус)"
-                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                                className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel2)]"
                               >
                                 <ChevronDown className="w-4 h-4" />
                               </button>
@@ -2579,7 +2717,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                   updateTireCfg({ winterStartMonth: nextM, winterStartDay: safeD });
                                 }}
                                 aria-label="Месяц зимней (плюс)"
-                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                                className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel2)]"
                               >
                                 <ChevronUp className="w-4 h-4" />
                               </button>
@@ -2592,7 +2730,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                   updateTireCfg({ winterStartMonth: nextM, winterStartDay: safeD });
                                 }}
                                 aria-label="Месяц зимней (минус)"
-                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                                className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel2)]"
                               >
                                 <ChevronDown className="w-4 h-4" />
                               </button>
@@ -2612,7 +2750,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                   updateTireCfg({ summerStartDay: nextD });
                                 }}
                                 aria-label="День летней (плюс)"
-                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                                className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel2)]"
                               >
                                 <ChevronUp className="w-4 h-4" />
                               </button>
@@ -2625,7 +2763,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                   updateTireCfg({ summerStartDay: nextD });
                                 }}
                                 aria-label="День летней (минус)"
-                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                                className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel2)]"
                               >
                                 <ChevronDown className="w-4 h-4" />
                               </button>
@@ -2639,7 +2777,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                   updateTireCfg({ summerStartMonth: nextM, summerStartDay: safeD });
                                 }}
                                 aria-label="Месяц летней (плюс)"
-                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                                className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel2)]"
                               >
                                 <ChevronUp className="w-4 h-4" />
                               </button>
@@ -2652,7 +2790,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                   updateTireCfg({ summerStartMonth: nextM, summerStartDay: safeD });
                                 }}
                                 aria-label="Месяц летней (минус)"
-                                className="p-1 text-[var(--muted)] hover:text-[var(--text)]"
+                                className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel2)]"
                               >
                                 <ChevronDown className="w-4 h-4" />
                               </button>
@@ -2662,7 +2800,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                       </div>
                     )}
 
-                    <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">
+                    <label className="flex items-center justify-between gap-3 min-h-[48px] py-2 cursor-pointer">
                       <div className="min-w-0">
                         <b className="block text-sm font-medium">Учитывать температуру по погоде</b>
                         <small className="block text-xs text-[var(--muted)]">
@@ -2681,14 +2819,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
 
                 {/* Other Custom Maintenance Section (matches reference video) */}
                 <div className="space-y-2.5">
-                  <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                  <span className="block text-xs uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
                     Другое обслуживание
                   </span>
                   <div className="rounded-2xl bg-[var(--panel2)] divide-y divide-[var(--bd)] overflow-hidden">
                     {customItems.map((item) => {
                       const ev = evaluateCustomMaintenanceItem(item, prefs.m.odo);
                       const color =
-                        ev.sev === 'bad' ? '#ff5a5f' : ev.sev === 'warn' ? '#f5b82e' : 'var(--blue)';
+                        ev.sev === 'bad' ? 'var(--bad)' : ev.sev === 'warn' ? 'var(--warn)' : 'var(--blue)';
                       return (
                         <button
                           key={item.id}
@@ -2709,7 +2847,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                             <span
                               className="text-sm font-semibold tabular-nums"
                               style={{
-                                color: ev.sev === 'bad' ? '#ff5a5f' : ev.sev === 'warn' ? '#f5b82e' : 'var(--muted)',
+                                color: ev.sev === 'bad' ? 'var(--bad)' : ev.sev === 'warn' ? 'var(--warn)' : 'var(--muted)',
                               }}
                             >
                               {ev.dueText}
@@ -2743,7 +2881,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
 
                 {/* On Home Screen Toggle */}
                 <div className="space-y-2.5">
-                  <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                  <span className="block text-xs uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
                     На главном экране
                   </span>
                   <ToggleRow
@@ -2778,7 +2916,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                   </div>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium flex items-center gap-1.5"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium flex items-center gap-1.5"
                   >
                     <Plus className="w-3.5 h-3.5" /> Добавить запись (на {Math.round(prefs.m.odo).toLocaleString('ru-RU')} км)
                   </button>
@@ -2802,7 +2940,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                               m: { ...p.m, history: p.m.history.filter((x) => x.id !== item.id) },
                             }))
                           }
-                          className="p-2 text-[var(--muted)] hover:text-[#ff5a5f]"
+                          className="w-11 h-11 grid place-items-center rounded-xl text-[var(--muted)] hover:text-[var(--bad)] shrink-0"
                           aria-label="Удалить запись"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -3092,7 +3230,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                     <div className="flex items-center gap-2">
                                       <span
                                         className={`w-2 h-2 rounded-full shrink-0 ${
-                                          entry.severity === 'bad' ? 'bg-[#ff5a5f]' : 'bg-[#f5b82e]'
+                                          entry.severity === 'bad' ? 'bg-[var(--bad)]' : 'bg-[var(--warn)]'
                                         }`}
                                       />
                                       <b className="text-sm font-semibold tabular-nums text-[var(--text)]">
@@ -3103,7 +3241,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                       </span>
                                     </div>
                                     {entry.active && (
-                                      <span className="px-2 py-0.5 rounded-md bg-[#ff5a5f]/15 text-[#ff5a5f] text-[0.6875rem] font-medium">
+                                      <span className="px-2 py-0.5 rounded-md bg-[var(--bad)]/15 text-[var(--bad)] text-xs font-medium">
                                         Идёт сейчас
                                       </span>
                                     )}
@@ -3126,7 +3264,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                                       <span className="text-[var(--muted)]">- {peakLabel}:</span>{' '}
                                       <span
                                         className={`font-semibold tabular-nums ${
-                                          entry.severity === 'bad' ? 'text-[#ff5a5f]' : 'text-[#f5b82e]'
+                                          entry.severity === 'bad' ? 'text-[var(--bad)]' : 'text-[var(--warn)]'
                                         }`}
                                       >
                                         {formatObdEventValue(entry.metricKey, entry.peakValue, prefs.wu)}.
@@ -3152,24 +3290,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
             {cat === 'system' && (() => {
               const langCode = prefs.lang ?? 'auto';
               const selectedLang = LANGUAGE_OPTIONS.find((l) => l.code === langCode) || LANGUAGE_OPTIONS[0];
-              const sysLangPrefix =
-                typeof navigator !== 'undefined' ? (navigator.language || 'ru').slice(0, 2).toLowerCase() : 'ru';
-              const sysLangLabel =
-                sysLangPrefix === 'en'
-                  ? 'English'
-                  : sysLangPrefix === 'kk'
-                  ? 'Қазақша'
-                  : sysLangPrefix === 'uk'
-                  ? 'Українська'
-                  : 'Русский';
-              const langRightLabel = langCode === 'auto' ? sysLangLabel : selectedLang.label;
+              const langRightLabel = langCode === 'auto' || langCode === 'ru' ? 'Русский' : selectedLang.label;
               const autoOn = Boolean(prefs.autoBackup);
 
               return (
                 <div className="space-y-5">
                   {/* Language */}
                   <div className="space-y-2">
-                    <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                    <span className="block text-xs uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
                       Язык
                     </span>
                     <div className="rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] overflow-hidden">
@@ -3192,7 +3320,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
 
                   {/* Backup */}
                   <div className="space-y-2">
-                    <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                    <span className="block text-xs uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
                       Резервная копия
                     </span>
                     <div className="rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] divide-y divide-[var(--bd)]/60 overflow-hidden">
@@ -3269,7 +3397,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
 
                   {/* On startup / Default launcher */}
                   <div className="space-y-2">
-                    <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                    <span className="block text-xs uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
                       При включении
                     </span>
                     <div className="rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] overflow-hidden">
@@ -3362,7 +3490,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                   </div>
 
                   {updateError && (
-                    <div className="p-3 rounded-xl bg-[#ff5a5f]/12 border border-[#ff5a5f]/30 text-xs text-[#ff5a5f]">
+                    <div className="p-3 rounded-xl bg-[var(--bad)]/12 border border-[var(--bad)]/30 text-xs text-[var(--bad)]">
                       {updateError}
                     </div>
                   )}
@@ -3372,7 +3500,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           {updateInfo.hasUpdate ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#35d66b]/18 text-[#1faa55] dark:text-[#35d66b] text-xs font-semibold">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[var(--ok)]/18 text-[var(--ok)] text-xs font-semibold">
                               Доступна новая версия {updateInfo.latestVersion}
                             </span>
                           ) : updateInfo.source === 'commit' ? (
@@ -3380,14 +3508,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                               {updateInfo.releaseName || updateInfo.latestVersion}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#35d66b]/15 text-[#1faa55] dark:text-[#35d66b] text-xs font-semibold">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[var(--ok)]/15 text-[var(--ok)] text-xs font-semibold">
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               Актуальная версия ({updateInfo.latestVersion})
                             </span>
                           )}
                         </div>
                         {updateInfo.publishedAt && (
-                          <span className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                          <span className="text-xs text-[var(--muted)] tabular-nums">
                             {new Date(updateInfo.publishedAt).toLocaleDateString('ru-RU')}
                           </span>
                         )}
@@ -3399,25 +3527,118 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                         </div>
                       )}
 
+                      {isAndroidApk() && nativeApkUpdater && apkUpdateStatus && apkUpdateStatus.state !== 'idle' && (
+                        <div className="p-2.5 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] space-y-1.5">
+                          {(apkUpdateStatus.state === 'downloading' || apkUpdateStatus.state === 'verifying') && (
+                            <>
+                              <div className="flex items-center justify-between text-xs gap-2">
+                                <span className="text-[var(--text)] font-medium">
+                                  {apkUpdateStatus.state === 'verifying'
+                                    ? 'Проверка APK...'
+                                    : 'Скачивание обновления...'}
+                                </span>
+                                <span className="text-[var(--muted)] tabular-nums">
+                                  {apkUpdateStatus.totalBytes > 0
+                                    ? `${formatBytesRu(apkUpdateStatus.downloadedBytes)} / ${formatBytesRu(apkUpdateStatus.totalBytes)} (${apkUpdateStatus.progress}%)`
+                                    : apkUpdateStatus.downloadedBytes > 0
+                                    ? formatBytesRu(apkUpdateStatus.downloadedBytes)
+                                    : `${apkUpdateStatus.progress}%`}
+                                </span>
+                              </div>
+                              <div className="w-full h-1.5 rounded-full bg-[var(--field)] overflow-hidden">
+                                <div
+                                  className="h-full bg-[var(--blue)] transition-all duration-200"
+                                  style={{ width: `${Math.max(4, apkUpdateStatus.progress)}%` }}
+                                />
+                              </div>
+                            </>
+                          )}
+                          {apkUpdateStatus.state === 'installing' && (
+                            <div className="text-xs text-[var(--ok)] font-medium">
+                              APK скачан — подтвердите установку в системном окне Android.
+                            </div>
+                          )}
+                          {(apkUpdateStatus.state === 'permission_required' || apkUpdateStatus.state === 'error') &&
+                            apkUpdateStatus.error && (
+                              <div className="text-xs text-[var(--bad)]">
+                                {apkUpdateStatus.error}
+                              </div>
+                            )}
+                        </div>
+                      )}
+
+                      {isAndroidApk() && !nativeApkUpdater && (
+                        <div className="p-2.5 rounded-xl bg-[var(--warn)]/12 border border-[var(--warn)]/30 text-xs text-[var(--muted)] leading-relaxed">
+                          В установленной версии APK ещё нет встроенного загрузчика — обновите APK вручную через страницу релиза, после чего обновления будут устанавливаться прямо внутри приложения.
+                        </div>
+                      )}
+
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         {updateInfo.apkDownloadUrl && (
-                          <a
-                            href={updateInfo.apkDownloadUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            download={updateInfo.apkFileName}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            Скачать APK
-                            {updateInfo.apkSizeBytes ? ` (${formatBytesRu(updateInfo.apkSizeBytes)})` : ''}
-                          </a>
+                          isAndroidApk() && nativeApkUpdater ? (
+                            <button
+                              type="button"
+                              disabled={
+                                apkUpdateStatus?.state === 'downloading' ||
+                                apkUpdateStatus?.state === 'verifying'
+                              }
+                              onClick={() =>
+                                handleStartNativeApkUpdate(
+                                  updateInfo.apkDownloadUrl!,
+                                  updateInfo.latestVersion
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium disabled:opacity-60 transition"
+                            >
+                              {apkUpdateStatus?.state === 'downloading' ||
+                              apkUpdateStatus?.state === 'verifying' ? (
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Download className="w-3.5 h-3.5" />
+                              )}
+                              {!canInstallApkPackages
+                                ? 'Разрешить установку APK'
+                                : apkUpdateStatus?.state === 'downloading'
+                                ? `Скачивание (${apkUpdateStatus.progress}%)`
+                                : apkUpdateStatus?.state === 'verifying'
+                                ? 'Проверка APK...'
+                                : 'Скачать и установить'}
+                              {updateInfo.apkSizeBytes &&
+                              apkUpdateStatus?.state !== 'downloading' &&
+                              apkUpdateStatus?.state !== 'verifying'
+                                ? ` (${formatBytesRu(updateInfo.apkSizeBytes)})`
+                                : ''}
+                            </button>
+                          ) : (
+                            <a
+                              href={updateInfo.apkDownloadUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              download={updateInfo.apkFileName}
+                              onClick={(e) => {
+                                if (isAndroidApk() && openExternalBrowserUrl(updateInfo.apkDownloadUrl!)) {
+                                  e.preventDefault();
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              Скачать APK
+                              {updateInfo.apkSizeBytes ? ` (${formatBytesRu(updateInfo.apkSizeBytes)})` : ''}
+                            </a>
+                          )
                         )}
                         <a
                           href={updateInfo.htmlUrl || GITHUB_RELEASES_URL}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--panel)] border border-[var(--bd)] hover:border-[var(--blue)] text-xs font-medium text-[var(--text)] transition-colors"
+                          onClick={(e) => {
+                            const url = updateInfo.htmlUrl || GITHUB_RELEASES_URL;
+                            if (isAndroidApk() && openExternalBrowserUrl(url)) {
+                              e.preventDefault();
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--panel)] border border-[var(--bd)] hover:border-[var(--blue)] text-xs font-medium text-[var(--text)] transition-colors"
                         >
                           <span>{updateInfo.source === 'commit' ? 'Открыть на GitHub' : 'Страница релиза'}</span>
                           <ExternalLink className="w-3.5 h-3.5 text-[var(--muted)]" />
@@ -3431,7 +3652,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                               await refreshWebAppServiceWorker();
                               window.location.reload();
                             }}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--panel)] border border-[var(--bd)] hover:border-[var(--blue)] text-xs font-medium text-[var(--text)] transition-colors"
+                            className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--panel)] border border-[var(--bd)] hover:border-[var(--blue)] text-xs font-medium text-[var(--text)] transition-colors"
                           >
                             <RefreshCw className={`w-3.5 h-3.5 ${refreshingWeb ? 'animate-spin' : ''}`} />
                             Обновить веб-приложение
@@ -3545,7 +3766,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
         const item = (prefs.m.customItems || []).find((x) => x.id === selectedCustomId);
         if (!item) return null;
         const ev = evaluateCustomMaintenanceItem(item, prefs.m.odo);
-        const color = ev.sev === 'bad' ? '#ff5a5f' : ev.sev === 'warn' ? '#f5b82e' : 'var(--blue)';
+        const color = ev.sev === 'bad' ? 'var(--bad)' : ev.sev === 'warn' ? 'var(--warn)' : 'var(--blue)';
         return (
           <div
             className="anim-backdrop fixed inset-0 z-[70] bg-black/75 flex items-center justify-center p-3 sm:p-4"
@@ -3621,7 +3842,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                     setSelectedCustomId(null);
                     onToast(`Удалено: ${item.title}`, { sev: 'info' });
                   }}
-                  className="w-full py-3 px-4 rounded-2xl bg-[var(--panel2)] text-[#ff5a5f] text-sm font-medium flex items-center justify-center gap-2"
+                  className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-[var(--panel2)] text-[var(--bad)] text-sm font-medium flex items-center justify-center gap-2"
                 >
                   <Trash2 className="w-4 h-4" /> Удалить
                 </button>
@@ -3908,7 +4129,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                           )
                         }
                         aria-label="День плюс"
-                        className="p-1.5 rounded-xl hover:bg-[var(--field)]"
+                        className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl hover:bg-[var(--field)]"
                       >
                         <ChevronUp className="w-5 h-5" />
                       </button>
@@ -3923,7 +4144,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                           )
                         }
                         aria-label="День минус"
-                        className="p-1.5 rounded-xl hover:bg-[var(--field)]"
+                        className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl hover:bg-[var(--field)]"
                       >
                         <ChevronDown className="w-5 h-5" />
                       </button>
@@ -3942,7 +4163,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                           })
                         }
                         aria-label="Месяц плюс"
-                        className="p-1.5 rounded-xl hover:bg-[var(--field)]"
+                        className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl hover:bg-[var(--field)]"
                       >
                         <ChevronUp className="w-5 h-5" />
                       </button>
@@ -3958,7 +4179,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                           })
                         }
                         aria-label="Месяц минус"
-                        className="p-1.5 rounded-xl hover:bg-[var(--field)]"
+                        className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl hover:bg-[var(--field)]"
                       >
                         <ChevronDown className="w-5 h-5" />
                       </button>
@@ -3977,7 +4198,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                           })
                         }
                         aria-label="Год плюс"
-                        className="p-1.5 rounded-xl hover:bg-[var(--field)]"
+                        className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl hover:bg-[var(--field)]"
                       >
                         <ChevronUp className="w-5 h-5" />
                       </button>
@@ -3993,7 +4214,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                           })
                         }
                         aria-label="Год минус"
-                        className="p-1.5 rounded-xl hover:bg-[var(--field)]"
+                        className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl hover:bg-[var(--field)]"
                       >
                         <ChevronDown className="w-5 h-5" />
                       </button>
@@ -4167,7 +4388,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                   type="button"
                   onClick={() => setEditingThresholdKey(null)}
                   aria-label="Закрыть настройку порога"
-                  className="grid place-items-center w-9 h-9 rounded-xl bg-[var(--panel2)] hover:opacity-80 shrink-0"
+                  className="grid place-items-center w-11 h-11 rounded-xl bg-[var(--panel2)] hover:opacity-80 shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -4177,13 +4398,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                 {meta.mode === 'range' ? (
                   <div className="space-y-3">
                     <div className="space-y-2">
-                      <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                      <span className="block text-xs uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
                         Повышенное напряжение (перезаряд)
                       </span>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {renderStepperCard(
                           'Предупреждение',
-                          'text-[#f5b82e]',
+                          'text-[var(--warn)]',
                           obdThresholds.voltage.highWarn,
                           13.0,
                           18.0,
@@ -4201,7 +4422,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                         )}
                         {renderStepperCard(
                           'Критично',
-                          'text-[#ff5a5f]',
+                          'text-[var(--bad)]',
                           obdThresholds.voltage.highCrit,
                           13.0,
                           18.0,
@@ -4221,13 +4442,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                     </div>
 
                     <div className="space-y-2">
-                      <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                      <span className="block text-xs uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
                         Пониженное напряжение (&lt;)
                       </span>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {renderStepperCard(
                           'Предупреждение',
-                          'text-[#f5b82e]',
+                          'text-[var(--warn)]',
                           obdThresholds.voltage.lowWarn,
                           9.0,
                           13.5,
@@ -4245,7 +4466,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                         )}
                         {renderStepperCard(
                           'Критично',
-                          'text-[#ff5a5f]',
+                          'text-[var(--bad)]',
                           obdThresholds.voltage.lowCrit,
                           9.0,
                           13.5,
@@ -4274,7 +4495,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {renderStepperCard(
                           'Предупреждение',
-                          'text-[#f5b82e]',
+                          'text-[var(--warn)]',
                           warnDisp,
                           dispMin,
                           dispMax,
@@ -4297,7 +4518,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                         )}
                         {renderStepperCard(
                           'Критично',
-                          'text-[#ff5a5f]',
+                          'text-[var(--bad)]',
                           critDisp,
                           dispMin,
                           dispMax,
@@ -4334,7 +4555,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                       [editingThresholdKey]: def[editingThresholdKey],
                     }));
                   }}
-                  className="px-4 py-3 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)] flex items-center gap-1.5"
+                  className="min-h-[44px] px-4 py-3 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)] flex items-center gap-1.5"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   По умолчанию
@@ -4342,7 +4563,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => setEditingThresholdKey(null)}
-                  className="flex-1 py-3 rounded-2xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold"
+                  className="min-h-[44px] flex-1 py-3 rounded-2xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold"
                 >
                   Готово
                 </button>
@@ -4371,24 +4592,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                 type="button"
                 onClick={() => setShowLangPicker(false)}
                 aria-label="Закрыть выбор языка"
-                className="grid place-items-center w-9 h-9 rounded-xl bg-[var(--panel2)] hover:opacity-80"
+                className="grid place-items-center w-11 h-11 rounded-xl bg-[var(--panel2)] hover:opacity-80"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-3 space-y-1.5">
               {LANGUAGE_OPTIONS.map((opt) => {
+                const supported = opt.code === 'auto' || opt.code === 'ru';
                 const active = (prefs.lang ?? 'auto') === opt.code;
                 return (
                   <button
                     key={opt.code}
                     type="button"
+                    disabled={!supported}
                     onClick={() => {
+                      if (!supported) return;
                       setField('lang', opt.code);
                       setShowLangPicker(false);
                     }}
                     className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-3 text-left transition-colors ${
-                      active
+                      !supported
+                        ? 'bg-[var(--panel2)]/50 border border-transparent text-[var(--muted)] opacity-60 cursor-not-allowed'
+                        : active
                         ? 'bg-[var(--blue)]/15 border border-[var(--blue)] text-[var(--text)]'
                         : 'bg-[var(--panel2)] border border-transparent hover:bg-[var(--field)] text-[var(--text)]'
                     }`}
@@ -4397,10 +4623,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                       <b className="block text-sm font-medium">{opt.label}</b>
                       <small className="block text-xs text-[var(--muted)]">{opt.sub}</small>
                     </div>
-                    {active && <Check className="w-4 h-4 text-[var(--blue)] shrink-0" />}
+                    {!supported ? (
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--field)] text-xs text-[var(--muted)] shrink-0">
+                        Скоро
+                      </span>
+                    ) : active ? (
+                      <Check className="w-4 h-4 text-[var(--blue)] shrink-0" />
+                    ) : null}
                   </button>
                 );
               })}
+              <p className="px-2 pt-1.5 text-xs text-[var(--muted)] leading-snug">
+                Сейчас интерфейс доступен только на русском языке.
+              </p>
             </div>
           </div>
         </div>

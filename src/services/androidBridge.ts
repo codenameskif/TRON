@@ -56,6 +56,11 @@ export interface AndroidLauncherBridge {
   seekActiveMedia?: (positionSec: number) => boolean;
   openActiveMediaApp?: () => boolean;
   openMediaListenerSettings?: () => boolean;
+  canInstallPackages?: () => boolean;
+  openInstallUnknownAppsSettings?: () => boolean;
+  startApkUpdateDownload?: (apkUrl: string, versionLabel?: string) => boolean;
+  getApkUpdateStatus?: () => string;
+  openExternalUrl?: (url: string) => boolean;
 }
 
 declare global {
@@ -327,5 +332,111 @@ export function openExternalMediaListenerSettingsDetailed(): { opened: boolean; 
 
 export function openExternalMediaListenerSettings(): boolean {
   return openExternalMediaListenerSettingsDetailed().opened;
+}
+
+export type AndroidApkUpdateState =
+  | 'idle'
+  | 'permission_required'
+  | 'downloading'
+  | 'verifying'
+  | 'installing'
+  | 'error';
+
+export interface AndroidApkUpdateStatus {
+  state: AndroidApkUpdateState;
+  progress: number;
+  downloadedBytes: number;
+  totalBytes: number;
+  version?: string;
+  error?: string;
+}
+
+export function hasNativeApkUpdater(): boolean {
+  return Boolean(
+    isAndroidApk() &&
+      window.AndroidLauncher?.startApkUpdateDownload &&
+      window.AndroidLauncher?.getApkUpdateStatus
+  );
+}
+
+export function canInstallAndroidPackages(): boolean {
+  if (!isAndroidApk()) return false;
+  try {
+    if (window.AndroidLauncher?.canInstallPackages) {
+      return Boolean(window.AndroidLauncher.canInstallPackages());
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function openInstallUnknownAppsSettings(): boolean {
+  if (!isAndroidApk()) return false;
+  try {
+    if (window.AndroidLauncher?.openInstallUnknownAppsSettings) {
+      return Boolean(window.AndroidLauncher.openInstallUnknownAppsSettings());
+    }
+  } catch {
+    // fallback below
+  }
+  return openAndroidSystemSettings();
+}
+
+export function startNativeApkUpdate(apkUrl: string, versionLabel = ''): boolean {
+  if (!isAndroidApk() || !window.AndroidLauncher?.startApkUpdateDownload) return false;
+  try {
+    return Boolean(window.AndroidLauncher.startApkUpdateDownload(apkUrl, versionLabel));
+  } catch {
+    return false;
+  }
+}
+
+export function getNativeApkUpdateStatus(): AndroidApkUpdateStatus | null {
+  if (!isAndroidApk() || !window.AndroidLauncher?.getApkUpdateStatus) return null;
+  try {
+    const raw = window.AndroidLauncher.getApkUpdateStatus();
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AndroidApkUpdateStatus>;
+    const validStates: AndroidApkUpdateState[] = [
+      'idle',
+      'permission_required',
+      'downloading',
+      'verifying',
+      'installing',
+      'error',
+    ];
+    const state = validStates.includes(parsed.state as AndroidApkUpdateState)
+      ? (parsed.state as AndroidApkUpdateState)
+      : 'idle';
+    return {
+      state,
+      progress:
+        typeof parsed.progress === 'number' && Number.isFinite(parsed.progress)
+          ? Math.max(0, Math.min(100, Math.round(parsed.progress)))
+          : 0,
+      downloadedBytes:
+        typeof parsed.downloadedBytes === 'number' && Number.isFinite(parsed.downloadedBytes)
+          ? Math.max(0, parsed.downloadedBytes)
+          : 0,
+      totalBytes:
+        typeof parsed.totalBytes === 'number' && Number.isFinite(parsed.totalBytes)
+          ? Math.max(0, parsed.totalBytes)
+          : 0,
+      version: typeof parsed.version === 'string' && parsed.version.trim() ? parsed.version.trim() : undefined,
+      error: typeof parsed.error === 'string' && parsed.error.trim() ? parsed.error.trim() : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function openExternalBrowserUrl(url: string): boolean {
+  if (!isAndroidApk() || !window.AndroidLauncher?.openExternalUrl) return false;
+  try {
+    return Boolean(window.AndroidLauncher.openExternalUrl(url));
+  } catch {
+    return false;
+  }
 }
 

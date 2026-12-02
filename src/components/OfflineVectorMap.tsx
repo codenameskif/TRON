@@ -249,6 +249,7 @@ export const OfflineVectorMap: React.FC<{
   orsApiKey?: string;
   expanded?: boolean;
   onRouteSummary?: (summary: OfflineRouteSummary | null) => void;
+  onRouteError?: (err: string | null) => void;
 }> = ({
   pmtiles,
   meta,
@@ -266,6 +267,7 @@ export const OfflineVectorMap: React.FC<{
   orsApiKey,
   expanded,
   onRouteSummary,
+  onRouteError,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -328,10 +330,18 @@ export const OfflineVectorMap: React.FC<{
       }
     });
 
-    const ro = new ResizeObserver(() => map.resize());
+    let resizeRaf = 0;
+    const ro = new ResizeObserver(() => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        map.resize();
+      });
+    });
     ro.observe(el);
 
     return () => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
       ro.disconnect();
       carMarkerRef.current?.remove();
       destMarkerRef.current?.remove();
@@ -391,9 +401,11 @@ export const OfflineVectorMap: React.FC<{
     if (!destination) {
       cleanupRoute();
       onRouteSummary?.(null);
+      onRouteError?.(null);
       return;
     }
 
+    onRouteError?.(null);
     cleanupRoute();
     const pinEl = document.createElement('div');
     pinEl.style.width = '24px';
@@ -448,7 +460,12 @@ export const OfflineVectorMap: React.FC<{
 
     let cancelled = false;
     computeOsmRoute(activeLat, activeLon, destination.lat, destination.lng, orsApiKey).then((res) => {
-      if (cancelled || !res) return;
+      if (cancelled) return;
+      if (!res) {
+        onRouteError?.('Маршрут по прямой (нет связи с сервером маршрутизации)');
+        return;
+      }
+      onRouteError?.(null);
       applyGeoJson(
         res.coords.map(([la, lo]) => [lo, la]),
         false
@@ -462,6 +479,7 @@ export const OfflineVectorMap: React.FC<{
     return () => {
       cancelled = true;
       cleanupRoute();
+      onRouteError?.(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destination, orsApiKey]);

@@ -240,7 +240,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             type="button"
             onClick={onOpenWeather}
             aria-label="Погода"
-            className="flex items-center gap-1.5 min-h-[38px] px-2 rounded-xl hover:bg-[var(--panel2)] transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl hover:bg-[var(--panel2)] transition-colors whitespace-nowrap shrink-0"
           >
             <WxIcon kind={wxInfo ? wxInfo[0] : 'cl'} animated={false} strokeWidth={2} className="w-5 h-5 md:w-6 md:h-6 shrink-0" />
             <span className="text-sm md:text-base tabular-nums font-medium text-[var(--text)]">
@@ -256,14 +256,14 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
       case 'fuel': {
         const lvl = evaluateObdMetricLevel('fuel', fuelPct, prefs.obdThresholds, prefs.obdAlertsOn !== false);
-        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
+        const cls = lvl === 'bad' ? 'text-[var(--bad)]' : lvl === 'warn' ? 'text-[var(--warn)]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
             type="button"
             onClick={onOpenTelemetry}
             title="Уровень топлива (OBD)"
-            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 min-h-[44px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Fuel className="w-4 h-4 shrink-0" />
             <b className={`font-medium ${cls}`}>
@@ -275,14 +275,14 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
       case 'coolant': {
         const lvl = evaluateObdMetricLevel('coolant', coolantC, prefs.obdThresholds, prefs.obdAlertsOn !== false);
-        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
+        const cls = lvl === 'bad' ? 'text-[var(--bad)]' : lvl === 'warn' ? 'text-[var(--warn)]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
             type="button"
             onClick={onOpenTelemetry}
             title="Температура ОЖ (OBD)"
-            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 min-h-[44px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Thermometer className="w-4 h-4 shrink-0" />
             <b className={`font-medium ${cls}`}>
@@ -294,14 +294,14 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
       case 'voltage': {
         const lvl = evaluateObdMetricLevel('voltage', voltage, prefs.obdThresholds, prefs.obdAlertsOn !== false);
-        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
+        const cls = lvl === 'bad' ? 'text-[var(--bad)]' : lvl === 'warn' ? 'text-[var(--warn)]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
             type="button"
             onClick={onOpenTelemetry}
             title="Напряжение бортсети"
-            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 min-h-[44px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <CarBattery className="w-4 h-4 shrink-0" />
             <b className={`font-medium ${cls}`}>
@@ -314,14 +314,14 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       case 'rpm': {
         const rpmVal = obdMetrics?.rpm ?? null;
         const lvl = evaluateObdMetricLevel('rpm', rpmVal, prefs.obdThresholds, prefs.obdAlertsOn !== false);
-        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
+        const cls = lvl === 'bad' ? 'text-[var(--bad)]' : lvl === 'warn' ? 'text-[var(--warn)]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
             type="button"
             onClick={onOpenTelemetry}
             title="Обороты двигателя (OBD)"
-            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 min-h-[44px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Gauge className="w-4 h-4 shrink-0" />
             <b className={`font-medium ${cls}`}>
@@ -339,7 +339,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             type="button"
             onClick={onOpenTelemetry}
             title="Скорость по ЭБУ (OBD)"
-            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 min-h-[44px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <CircleGauge className="w-4 h-4 shrink-0" />
             <b className="font-medium text-[var(--text)]">
@@ -352,14 +352,14 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       case 'oilTemp': {
         const oilVal = obdMetrics?.oilTemp ?? null;
         const lvl: ThresholdSeverity = evaluateObdMetricLevel('oil', oilVal, prefs.obdThresholds, prefs.obdAlertsOn !== false);
-        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
+        const cls = lvl === 'bad' ? 'text-[var(--bad)]' : lvl === 'warn' ? 'text-[var(--warn)]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
             type="button"
             onClick={onOpenTelemetry}
             title="Температура масла (OBD)"
-            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 min-h-[44px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Droplets className="w-4 h-4 shrink-0" />
             <b className={`font-medium ${cls}`}>
@@ -377,10 +377,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             type="button"
             onClick={onOpenTelemetry}
             title="Давление масла (OBD)"
-            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 min-h-[44px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Activity className="w-4 h-4 shrink-0" />
-            <b className={`font-medium ${oilpVal !== null && oilpVal < 1.0 ? 'text-[#ff5a5f]' : 'text-[var(--text)]'}`}>
+            <b className={`font-medium ${oilpVal !== null && oilpVal < 1.0 ? 'text-[var(--bad)]' : 'text-[var(--text)]'}`}>
               {oilpVal !== null ? `${oilpVal.toFixed(1)} бар` : '— бар'}
             </b>
           </button>
@@ -395,7 +395,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             type="button"
             onClick={onOpenTelemetry}
             title="Мгновенный расход (OBD)"
-            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 min-h-[44px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Flame className="w-4 h-4 shrink-0" />
             <b className="font-medium text-[var(--text)]">
@@ -408,14 +408,14 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       case 'load': {
         const loadVal = obdMetrics?.load ?? null;
         const lvl = evaluateObdMetricLevel('load', loadVal, prefs.obdThresholds, prefs.obdAlertsOn !== false);
-        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
+        const cls = lvl === 'bad' ? 'text-[var(--bad)]' : lvl === 'warn' ? 'text-[var(--warn)]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
             type="button"
             onClick={onOpenTelemetry}
             title="Нагрузка двигателя (OBD)"
-            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 min-h-[44px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Cpu className="w-4 h-4 shrink-0" />
             <b className={`font-medium ${cls}`}>
@@ -428,14 +428,14 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       case 'iat': {
         const iatVal = obdMetrics?.iat ?? null;
         const lvl = evaluateObdMetricLevel('iat', iatVal, prefs.obdThresholds, prefs.obdAlertsOn !== false);
-        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
+        const cls = lvl === 'bad' ? 'text-[var(--bad)]' : lvl === 'warn' ? 'text-[var(--warn)]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
             type="button"
             onClick={onOpenTelemetry}
             title="Температура воздуха на впуске (OBD)"
-            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 min-h-[44px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Wind className="w-4 h-4 shrink-0" />
             <b className={`font-medium ${cls}`}>
@@ -453,7 +453,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             type="button"
             onClick={onOpenTelemetry}
             title="Температура снаружи по ЭБУ (OBD)"
-            className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 min-h-[44px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <ThermometerSnowflake className="w-4 h-4 shrink-0" />
             <b className="font-medium text-[var(--text)]">
@@ -471,15 +471,15 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             onClick={onOpenMaint || onOpenAlerts}
             title={`ТО: масло ${oilLeft} км · сервис ${svcLeft} км`}
             aria-label="Статус обслуживания"
-            className="relative grid place-items-center min-w-[38px] min-h-[38px] rounded-xl hover:bg-[var(--panel2)] transition-colors shrink-0"
+            className="relative grid place-items-center min-w-[44px] min-h-[44px] rounded-xl hover:bg-[var(--panel2)] transition-colors shrink-0"
           >
             <Wrench
               className={`w-4 h-4 ${
                 maintSev === 'bad'
-                  ? 'text-[#ff5a5f]'
+                  ? 'text-[var(--bad)]'
                   : maintSev === 'warn'
-                  ? 'text-[#f5c02e]'
-                  : 'text-[#34c759]'
+                  ? 'text-[var(--warn)]'
+                  : 'text-[var(--ok)]'
               }`}
             />
           </button>
@@ -500,8 +500,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                 : 'GPS отключён или нет сигнала'
             }
             aria-label="GPS"
-            className={`grid place-items-center min-w-[38px] min-h-[38px] rounded-xl hover:bg-[var(--panel2)] active:scale-95 transition-colors shrink-0 ${
-              conn.gpsLive ? 'text-[#34c759]' : gpsOn ? 'text-[var(--text)]' : 'text-[var(--dim)]'
+            className={`grid place-items-center min-w-[44px] min-h-[44px] rounded-xl hover:bg-[var(--panel2)] active:scale-95 transition-colors shrink-0 ${
+              conn.gpsLive ? 'text-[var(--ok)]' : gpsOn ? 'text-[var(--text)]' : 'text-[var(--dim)]'
             }`}
           >
             <MapPin className="w-[18px] h-[18px]" />
@@ -521,13 +521,13 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                 : 'GSM: нет сети или SIM-карты'
             }
             aria-label="GSM"
-            className={`flex items-center gap-0.5 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] active:scale-95 transition-colors shrink-0 ${
+            className={`flex items-center gap-0.5 min-h-[44px] px-1.5 rounded-xl hover:bg-[var(--panel2)] active:scale-95 transition-colors shrink-0 ${
               gsmConnected && gsmLevel > 0 ? 'text-[var(--text)]' : 'text-[var(--dim)]'
             }`}
           >
             <GsmSignalIcon connected={gsmConnected} level={gsmLevel} className="w-[18px] h-[18px]" />
             {gsmConnected && conn.gsmType && (
-              <span className="text-[0.65rem] font-semibold tracking-tight leading-none text-[var(--muted)]">
+              <span className="text-xs font-semibold tracking-tight leading-none text-[var(--muted)]">
                 {conn.gsmType}
               </span>
             )}
@@ -548,7 +548,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                 : 'Передача данных отключена'
             }
             aria-label={`Передача данных: ${conn.net}`}
-            className={`flex items-center gap-1 min-h-[38px] px-2 rounded-xl hover:bg-[var(--panel2)] active:scale-95 transition-colors text-xs md:text-sm font-medium whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-1 min-h-[44px] px-2 rounded-xl hover:bg-[var(--panel2)] active:scale-95 transition-colors text-xs md:text-sm font-medium whitespace-nowrap shrink-0 ${
               dataOnline ? 'text-[var(--text)]' : 'text-[var(--dim)]'
             }`}
           >
@@ -571,7 +571,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                 : 'Wi-Fi выключен'
             }
             aria-label="Wi-Fi"
-            className={`grid place-items-center min-w-[38px] min-h-[38px] rounded-xl hover:bg-[var(--panel2)] active:scale-95 transition-colors shrink-0 ${
+            className={`grid place-items-center min-w-[44px] min-h-[44px] rounded-xl hover:bg-[var(--panel2)] active:scale-95 transition-colors shrink-0 ${
               wifiConnected ? 'text-[var(--text)]' : wifiEnabled ? 'text-[var(--muted)]' : 'text-[var(--dim)]'
             }`}
           >
@@ -593,7 +593,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                 : 'Bluetooth выключен'
             }
             aria-label="Bluetooth"
-            className={`grid place-items-center min-w-[38px] min-h-[38px] rounded-xl hover:bg-[var(--panel2)] active:scale-95 transition-colors shrink-0 ${
+            className={`grid place-items-center min-w-[44px] min-h-[44px] rounded-xl hover:bg-[var(--panel2)] active:scale-95 transition-colors shrink-0 ${
               conn.btConnected ? 'text-[var(--blue)]' : conn.bt ? 'text-[var(--text)]' : 'text-[var(--dim)]'
             }`}
           >
@@ -615,7 +615,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             onClick={onClickHotspot}
             title={conn.hs ? 'Точка доступа включена' : 'Точка доступа выключена'}
             aria-label="Точка доступа"
-            className={`grid place-items-center min-w-[38px] min-h-[38px] rounded-xl hover:bg-[var(--panel2)] active:scale-95 transition-colors shrink-0 ${
+            className={`grid place-items-center min-w-[44px] min-h-[44px] rounded-xl hover:bg-[var(--panel2)] active:scale-95 transition-colors shrink-0 ${
               conn.hs ? 'text-[var(--blue)]' : 'text-[var(--dim)]'
             }`}
           >
@@ -630,15 +630,15 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             type="button"
             onClick={onOpenAlerts}
             aria-label={alerts.length ? `Предупреждения: ${alerts.length}` : 'Предупреждений нет'}
-            className="relative grid place-items-center min-w-[38px] min-h-[38px] rounded-xl hover:bg-[var(--panel2)] transition-colors text-[var(--text)] shrink-0"
+            className="relative grid place-items-center min-w-[44px] min-h-[44px] rounded-xl hover:bg-[var(--panel2)] transition-colors text-[var(--text)] shrink-0"
           >
             <Bell className="w-[18px] h-[18px]" />
             {alertState && (
               <span
                 className="absolute top-2 right-2 w-2 h-2 rounded-full"
                 style={{
-                  background: alertState === 'bad' ? '#ff4545' : '#f5c02e',
-                  boxShadow: `0 0 8px ${alertState === 'bad' ? '#ff4545' : '#f5c02e'}`,
+                  background: alertState === 'bad' ? 'var(--bad)' : 'var(--warn)',
+                  boxShadow: `0 0 8px ${alertState === 'bad' ? 'var(--bad)' : 'var(--warn)'}`,
                 }}
               />
             )}
@@ -654,7 +654,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             onClick={onToggleWakeLock}
             title={prefs.wakeLock ? 'Экран не гаснет (Wake Lock активен)' : 'Разрешить автоотключение экрана'}
             aria-label="Запретить выключение экрана"
-            className={`grid place-items-center min-w-[38px] min-h-[38px] rounded-xl hover:bg-[var(--panel2)] transition-colors shrink-0 ${
+            className={`grid place-items-center min-w-[44px] min-h-[44px] rounded-xl hover:bg-[var(--panel2)] transition-colors shrink-0 ${
               prefs.wakeLock ? (wakeActive ? 'text-[var(--blue)]' : 'text-[var(--text)]') : 'text-[var(--dim)]'
             }`}
           >
@@ -669,7 +669,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             type="button"
             onClick={onToggleTheme}
             aria-label="Сменить тему"
-            className="grid place-items-center min-w-[38px] min-h-[38px] rounded-xl hover:bg-[var(--panel2)] transition-colors text-[var(--text)] shrink-0"
+            className="grid place-items-center min-w-[44px] min-h-[44px] rounded-xl hover:bg-[var(--panel2)] transition-colors text-[var(--text)] shrink-0"
           >
             <Contrast className="w-[18px] h-[18px]" />
           </button>
@@ -682,13 +682,13 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
   return (
     <header
-      className="cockpit-underlay anim-slide-down fixed top-0 left-0 right-0 z-40 flex flex-nowrap items-center justify-between gap-x-3 px-3.5 md:px-5 min-h-[3rem] py-1"
+      className="cockpit-underlay anim-slide-down sticky top-0 z-40 shrink-0 w-full flex flex-nowrap items-center justify-between gap-x-3 px-3.5 md:px-5 min-h-[3.25rem] py-1 bg-[var(--bg)]/92 backdrop-blur-md border-b border-[var(--bd)]/35"
       role="group"
       aria-label="Строка состояния"
     >
       <StatusBarClock dt={st.dt} clk={st.clk} sc={st.sc} tf={prefs.tf} />
 
-      <div className="flex items-center gap-1 md:gap-1.5 ml-auto min-w-0 overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-0.5 md:gap-1 ml-auto min-w-0 overflow-x-auto no-scrollbar">
         {iconOrder.filter((id) => !hiddenSet.has(id)).map((id) => renderIconItem(id))}
       </div>
     </header>

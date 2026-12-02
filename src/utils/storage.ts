@@ -129,7 +129,7 @@ export const PREFS_KEY = 'hu_prefs_v2';
 export const TRIP_KEY = 'hu_trip_v1';
 
 export const ACCENTS: [string, string][] = [
-  ['Синий', '#2e7bff'],
+  ['Синий', '#2267eb'],
   ['Голубой', '#22b8e8'],
   ['Бирюзовый', '#14c2a3'],
   ['Зелёный', '#3ccf6e'],
@@ -167,7 +167,7 @@ export const CURRENCY_OPTIONS: { code: CurrencyCode; symbol: string; name: strin
 
 export function getCurrencySymbol(code?: CurrencyCode): string {
   const found = CURRENCY_OPTIONS.find((c) => c.code === code);
-  return found ? found.symbol : '₽';
+  return found ? found.symbol : '₸';
 }
 
 export const LANGUAGE_OPTIONS: { code: LanguageCode; label: string; sub: string }[] = [
@@ -419,7 +419,7 @@ export function createDefaultPrefs(): Prefs {
     bri: 100,
     abri: false,
     name: '',
-    fs: 0,
+    fs: 1,
     ff: 'oswald',
     drv: 1,
     drvT: 20,
@@ -463,7 +463,7 @@ export function createDefaultPrefs(): Prefs {
     wakeLock: true,
     tankLiters: 55,
     fuelPrice: 245,
-    currency: 'RUB',
+    currency: 'KZT',
     obdAlertsOn: true,
     obdThresholds: createDefaultObdThresholds(),
     customPids: [],
@@ -631,7 +631,7 @@ export function loadPrefs(): Prefs {
     merged.acc = ACCENTS[merged.acc] ? merged.acc | 0 : 0;
     merged.bri = Math.min(100, Math.max(30, Number(merged.bri) || 100));
     merged.name = String(merged.name || '').slice(0, 24);
-    merged.fs = [0, 1, 2, 3].includes(merged.fs) ? merged.fs : 0;
+    merged.fs = [0, 1, 2, 3].includes(merged.fs) ? merged.fs : 1;
     if (!FONTS[merged.ff]) merged.ff = 'oswald';
     merged.dock = normalizeDock(merged.dock);
     merged.drv = merged.drv ? 1 : 0;
@@ -645,7 +645,7 @@ export function loadPrefs(): Prefs {
     merged.wu = merged.wu === 'f' ? 'f' : 'c';
     merged.tankLiters = Math.min(200, Math.max(20, Number(merged.tankLiters) || 55));
     merged.fuelPrice = Math.max(0, Number(merged.fuelPrice) || 0);
-    merged.currency = CURRENCY_OPTIONS.some((c) => c.code === parsed.currency) ? parsed.currency : 'RUB';
+    merged.currency = CURRENCY_OPTIONS.some((c) => c.code === parsed.currency) ? parsed.currency : 'KZT';
     merged.lang = LANGUAGE_OPTIONS.some((l) => l.code === parsed.lang) ? parsed.lang : 'auto';
     merged.autoBackup = Boolean(parsed.autoBackup);
     merged.m.oi = Math.min(20000, Math.max(3000, Number(merged.m.oi) || 10000));

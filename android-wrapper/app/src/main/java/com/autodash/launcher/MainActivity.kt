@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -54,6 +55,11 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
 
@@ -62,6 +68,14 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var cachedGsmLevel: Int = -1
     private var legacyPhoneListener: PhoneStateListener? = null
     private var telephonyCallback: Any? = null
+
+    private val isDownloadingApk = AtomicBoolean(false)
+    @Volatile private var apkUpdateState: String = "idle"
+    @Volatile private var apkUpdateProgress: Int = 0
+    @Volatile private var apkDownloadedBytes: Long = 0L
+    @Volatile private var apkTotalBytes: Long = 0L
+    @Volatile private var apkUpdateVersion: String = ""
+    @Volatile private var apkUpdateError: String = ""
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -208,6 +222,23 @@ class MainActivity : AppCompatActivity() {
 
         webView.addJavascriptInterface(AndroidLauncherBridge(), "AndroidLauncher")
 
+        webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+            if (url.isNullOrBlank()) return@setDownloadListener
+            val lowerUrl = url.lowercase()
+            val isApk = mimeType.equals("application/vnd.android.package-archive", ignoreCase = true) ||
+                lowerUrl.contains(".apk") ||
+                (contentDisposition?.lowercase()?.contains(".apk") == true)
+            if (isApk && isTrustedGithubApkUrl(url)) {
+                if (!canInstallPackagesCompat()) {
+                    openUnknownAppsSettingsInternal()
+                } else {
+                    startNativeApkDownload(url, "")
+                }
+            } else {
+                openExternalBrowserInternal(url)
+            }
+        }
+
         if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
         ) {
@@ -292,6 +323,249 @@ class MainActivity : AppCompatActivity() {
                     false
                 }
             }
+        }
+    }
+
+    private fun canInstallPackagesCompat(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                packageManager.canRequestPackageInstalls()
+            } catch (_: Exception) {
+                false
+            }
+        } else {
+            true
+        }
+    }
+
+    private fun openUnknownAppsSettingsInternal(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        return try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+
+    private fun openExternalBrowserInternal(url: String): Boolean {
+        val uri = try {
+            Uri.parse(url.trim())
+        } catch (_: Exception) {
+            return false
+        }
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme != "http" && scheme != "https") return false
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isTrustedGithubApkUrl(rawUrl: String): Boolean {
+        return try {
+            val uri = Uri.parse(rawUrl.trim())
+            val scheme = uri.scheme?.lowercase()
+            val host = uri.host?.lowercase()
+            val path = uri.path ?: ""
+            scheme == "https" &&
+                host == "github.com" &&
+                path.startsWith("/codenameskif/TRON/releases/")
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isAllowedRedirectHost(host: String): Boolean {
+        val h = host.lowercase()
+        return h == "github.com" ||
+            h == "codeload.github.com" ||
+            h == "objects.githubusercontent.com" ||
+            h == "release-assets.githubusercontent.com" ||
+            h.endsWith(".githubusercontent.com")
+    }
+
+    private fun startNativeApkDownload(apkUrl: String, versionLabel: String): Boolean {
+        if (!isTrustedGithubApkUrl(apkUrl)) {
+            apkUpdateState = "error"
+            apkUpdateError = "Недоверенный URL загрузки APK"
+            return false
+        }
+        if (!canInstallPackagesCompat()) {
+            apkUpdateState = "permission_required"
+            apkUpdateError = "Разрешите установку из неизвестных источников в настройках Android"
+            openUnknownAppsSettingsInternal()
+            return false
+        }
+        if (!isDownloadingApk.compareAndSet(false, true)) {
+            return true
+        }
+
+        apkUpdateState = "downloading"
+        apkUpdateProgress = 0
+        apkDownloadedBytes = 0L
+        apkTotalBytes = 0L
+        apkUpdateVersion = versionLabel.trim()
+        apkUpdateError = ""
+
+        Thread {
+            val targetDir = getExternalFilesDir(null) ?: filesDir
+            val partFile = File(targetDir, "tron-update.apk.part")
+            val finalFile = File(targetDir, "tron-update.apk")
+            try {
+                targetDir.listFiles()?.forEach { f ->
+                    if (f.name.startsWith("tron-update") && f.name.endsWith(".apk")) {
+                        f.delete()
+                    }
+                }
+                if (partFile.exists()) partFile.delete()
+
+                var currentUrl = URL(apkUrl.trim())
+                var conn: HttpURLConnection? = null
+                var redirects = 0
+                while (true) {
+                    conn = (currentUrl.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000
+                        readTimeout = 30000
+                        instanceFollowRedirects = false
+                        setRequestProperty("User-Agent", "TRON-Launcher/${BuildConfig.VERSION_NAME}")
+                    }
+                    val code = conn.responseCode
+                    if (code in listOf(301, 302, 303, 307, 308)) {
+                        val loc = conn.getHeaderField("Location")
+                        conn.disconnect()
+                        if (loc.isNullOrBlank() || redirects >= 6) {
+                            throw IllegalStateException("Слишком много перенаправлений при загрузке")
+                        }
+                        val nextUrl = URL(currentUrl, loc)
+                        if (nextUrl.protocol.lowercase() != "https" || !isAllowedRedirectHost(nextUrl.host)) {
+                            throw IllegalStateException("Недопустимый адрес перенаправления: ${nextUrl.host}")
+                        }
+                        currentUrl = nextUrl
+                        redirects++
+                        continue
+                    }
+                    if (code !in 200..299) {
+                        conn.disconnect()
+                        throw IllegalStateException("Ошибка сервера при скачивании APK ($code)")
+                    }
+                    break
+                }
+
+                val activeConn = conn ?: throw IllegalStateException("Нет HTTP-соединения")
+                try {
+                    val contentLen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        activeConn.contentLengthLong
+                    } else {
+                        activeConn.contentLength.toLong()
+                    }
+                    apkTotalBytes = if (contentLen > 0) contentLen else 0L
+
+                    activeConn.inputStream.use { input ->
+                        FileOutputStream(partFile).use { output ->
+                            val buf = ByteArray(16 * 1024)
+                            var totalRead = 0L
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                output.write(buf, 0, read)
+                                totalRead += read
+                                apkDownloadedBytes = totalRead
+                                if (contentLen > 0) {
+                                    apkUpdateProgress = ((totalRead * 100L) / contentLen).toInt().coerceIn(0, 99)
+                                }
+                            }
+                            output.flush()
+                        }
+                    }
+                } finally {
+                    activeConn.disconnect()
+                }
+
+                if (!partFile.exists() || partFile.length() <= 0L) {
+                    throw IllegalStateException("Скачанный файл пуст")
+                }
+                if (finalFile.exists()) finalFile.delete()
+                if (!partFile.renameTo(finalFile)) {
+                    partFile.copyTo(finalFile, overwrite = true)
+                    partFile.delete()
+                }
+
+                apkUpdateState = "verifying"
+                apkUpdateProgress = 100
+
+                val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    packageManager.getPackageArchiveInfo(
+                        finalFile.absolutePath,
+                        PackageManager.PackageInfoFlags.of(0L)
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.getPackageArchiveInfo(finalFile.absolutePath, 0)
+                }
+                if (pkgInfo == null) {
+                    throw IllegalStateException("Скачанный файл повреждён или не является APK")
+                }
+                if (pkgInfo.packageName != packageName) {
+                    throw IllegalStateException("APK принадлежит другому пакету: ${pkgInfo.packageName}")
+                }
+
+                apkUpdateState = "installing"
+                val contentUri = ApkProvider.share(this@MainActivity, finalFile)
+                runOnUiThread {
+                    launchApkInstaller(contentUri)
+                }
+            } catch (e: Exception) {
+                if (partFile.exists()) partFile.delete()
+                if (finalFile.exists()) finalFile.delete()
+                apkUpdateState = "error"
+                apkUpdateError = e.message?.takeIf { it.isNotBlank() } ?: "Не удалось скачать APK"
+            } finally {
+                isDownloadingApk.set(false)
+            }
+        }.start()
+
+        return true
+    }
+
+    private fun launchApkInstaller(contentUri: Uri) {
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(contentUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            startActivity(viewIntent)
+        } catch (_: ActivityNotFoundException) {
+            try {
+                @Suppress("DEPRECATION")
+                val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                    data = contentUri
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(installIntent)
+            } catch (e: Exception) {
+                apkUpdateState = "error"
+                apkUpdateError = e.message?.takeIf { it.isNotBlank() }
+                    ?: "Не удалось открыть системный установщик Android"
+            }
+        } catch (e: Exception) {
+            apkUpdateState = "error"
+            apkUpdateError = e.message?.takeIf { it.isNotBlank() }
+                ?: "Не удалось открыть системный установщик Android"
         }
     }
 
@@ -671,6 +945,32 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getAppVersion(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun canInstallPackages(): Boolean = canInstallPackagesCompat()
+
+        @JavascriptInterface
+        fun openInstallUnknownAppsSettings(): Boolean = openUnknownAppsSettingsInternal()
+
+        @JavascriptInterface
+        fun startApkUpdateDownload(apkUrl: String, versionLabel: String): Boolean =
+            startNativeApkDownload(apkUrl, versionLabel)
+
+        @JavascriptInterface
+        fun getApkUpdateStatus(): String {
+            return JSONObject().apply {
+                put("state", apkUpdateState)
+                put("progress", apkUpdateProgress)
+                put("downloadedBytes", apkDownloadedBytes)
+                put("totalBytes", apkTotalBytes)
+                put("version", apkUpdateVersion)
+                put("error", apkUpdateError)
+            }.toString()
+        }
+
+        @JavascriptInterface
+        fun openExternalUrl(url: String): Boolean = openExternalBrowserInternal(url)
+
         @JavascriptInterface
         fun getActiveMediaState(): String =
             MediaSessionBridge.getActiveMediaStateJson(this@MainActivity)

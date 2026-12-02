@@ -94,6 +94,7 @@ export const AppDock: React.FC<AppDockProps> = ({
   const [pickerSlot, setPickerSlot] = useState<number | null>(null);
   const lpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lpFired = useRef(false);
+  const lpOrigin = useRef<{ x: number; y: number } | null>(null);
 
   const resolveAppMeta = (id: AppId): { n: string; d: string; ok?: boolean; icon?: string } => {
     if (isBuiltinAppId(id)) {
@@ -164,7 +165,7 @@ export const AppDock: React.FC<AppDockProps> = ({
       aria-label="Настройки"
       title="Настройки"
       className={`${
-        vertical ? 'flex-[0_0_calc(100%/7)] min-h-[38px] w-full' : 'flex-[0_0_calc(100%/7)] h-14 lg:h-16'
+        vertical ? 'flex-[0_0_calc(100%/7)] min-h-[46px] w-full' : 'flex-[0_0_calc(100%/7)] h-14 lg:h-16'
       } grid place-items-center rounded-xl transition-all active:scale-95 ${
         activeApp === 'set' ? 'text-[var(--blue)]' : 'text-[var(--nv)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50'
       }`}
@@ -178,7 +179,7 @@ export const AppDock: React.FC<AppDockProps> = ({
       <nav
         className={`cockpit-dock order-last panel-surface anim-slide-up anim-delay-2 select-none ${
           vertical
-            ? 'flex flex-col items-center px-1.5 py-2 w-[66px] lg:w-[74px] h-full min-h-0'
+            ? 'flex flex-col items-center px-1.5 py-2 w-[70px] lg:w-[76px] h-full min-h-0'
             : 'flex items-center px-2 py-1.5 min-h-[74px] lg:min-h-[78px]'
         }`}
         aria-label="Приложения"
@@ -211,7 +212,7 @@ export const AppDock: React.FC<AppDockProps> = ({
                   onClick={() => setPickerSlot(slot)}
                   aria-label="Добавить программу"
                   className={`${
-                    vertical ? 'flex-[0_0_calc(100%/6)] min-h-[38px] w-full' : 'flex-[0_0_calc(100%/6)] h-14 lg:h-16'
+                    vertical ? 'flex-[0_0_calc(100%/6)] min-h-[46px] w-full' : 'flex-[0_0_calc(100%/6)] h-14 lg:h-16'
                   } snap-start grid place-items-center rounded-xl text-[var(--muted)] hover:text-[var(--text)] transition-colors`}
                 >
                   <span className="p-1.5 rounded-full border-2 border-dashed border-[var(--dim)]">
@@ -230,6 +231,7 @@ export const AppDock: React.FC<AppDockProps> = ({
                 onPointerDown={(e) => {
                   if (e.button > 0) return;
                   lpFired.current = false;
+                  lpOrigin.current = { x: e.clientX, y: e.clientY };
                   const target = e.currentTarget;
                   lpTimer.current = setTimeout(() => {
                     lpFired.current = true;
@@ -237,14 +239,25 @@ export const AppDock: React.FC<AppDockProps> = ({
                     openMenuForButton(target, slot, appId);
                   }, 520);
                 }}
+                onPointerMove={(e) => {
+                  if (!lpOrigin.current || !lpTimer.current) return;
+                  if (Math.hypot(e.clientX - lpOrigin.current.x, e.clientY - lpOrigin.current.y) > 10) {
+                    clearTimeout(lpTimer.current);
+                    lpTimer.current = null;
+                    lpOrigin.current = null;
+                  }
+                }}
                 onPointerUp={() => {
+                  lpOrigin.current = null;
                   if (lpTimer.current) clearTimeout(lpTimer.current);
                 }}
                 onPointerCancel={() => {
+                  lpOrigin.current = null;
                   if (lpTimer.current) clearTimeout(lpTimer.current);
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault();
+                  lpOrigin.current = null;
                   if (lpTimer.current) clearTimeout(lpTimer.current);
                   lpFired.current = true;
                   openMenuForButton(e.currentTarget, slot, appId);
@@ -258,7 +271,7 @@ export const AppDock: React.FC<AppDockProps> = ({
                   onRunApp(appId);
                 }}
                 className={`${
-                  vertical ? 'flex-[0_0_calc(100%/6)] min-h-[38px] w-full' : 'flex-[0_0_calc(100%/6)] h-14 lg:h-16'
+                  vertical ? 'flex-[0_0_calc(100%/6)] min-h-[46px] w-full' : 'flex-[0_0_calc(100%/6)] h-14 lg:h-16'
                 } snap-start grid place-items-center rounded-xl transition-all active:scale-95 ${
                   isActive ? 'text-[var(--blue)]' : 'text-[var(--nv)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50'
                 }`}
@@ -387,7 +400,7 @@ export const AppDock: React.FC<AppDockProps> = ({
                 })}
                 {availableAndroidForPicker.length > 0 && (
                   <>
-                    <div className="text-[0.6875rem] uppercase tracking-wider text-[var(--muted)] pt-2 pb-0.5">
+                    <div className="text-xs uppercase tracking-wider text-[var(--muted)] pt-2 pb-0.5">
                       Приложения Android
                     </div>
                     {availableAndroidForPicker.map((app) => {

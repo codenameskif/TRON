@@ -102,7 +102,7 @@ export const MONTHS_SHORT_RU = [
 export function createDefaultTireConfig(): TireSeasonConfig {
   return {
     ruleMode: 'country',
-    country: 'ru',
+    country: 'kz',
     winterStartMonth: 12,
     winterStartDay: 1,
     summerStartMonth: 3,
@@ -153,7 +153,10 @@ export function getTireRuleDates(cfg?: TireSeasonConfig): {
       ruleLabel: `Свои даты: зима ${wStr} – ${sStr}`,
     };
   }
-  const found = TIRE_COUNTRY_RULES.find((r) => r.code === norm.country) || TIRE_COUNTRY_RULES[0];
+  const found =
+    TIRE_COUNTRY_RULES.find((r) => r.code === norm.country) ||
+    TIRE_COUNTRY_RULES.find((r) => r.code === 'kz') ||
+    TIRE_COUNTRY_RULES[0];
   return {
     winterMonth: found.winterStartMonth,
     winterDay: found.winterStartDay,

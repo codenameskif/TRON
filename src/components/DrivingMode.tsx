@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Map as MapIcon,
+  Pause,
+  Play,
   ShieldCheck,
+  SkipBack,
+  SkipForward,
   Volume2,
   VolumeX,
   X,
@@ -48,6 +53,7 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
   wu,
   wx,
   music,
+  onOpenMap,
   onUnlockPassenger,
   onExitTest,
 }) => {
@@ -121,7 +127,13 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
   const wxInfo = wxView ? weatherCodeToInfo(wxView.cur.c, wxView.cur.day, wxView.cur.w) : null;
   const wxStatus = wxView ? getDrivingWeatherStatus(wxView.cur, wxView.soon) : null;
 
-  const startHold = () => {
+  const startHold = (e: React.PointerEvent<HTMLButtonElement>) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore pointer capture failures
+    }
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
     startRef.current = performance.now();
     const tick = (t: number) => {
       const p = Math.min(100, ((t - startRef.current) / 1500) * 100);
@@ -136,11 +148,22 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
     rafRef.current = requestAnimationFrame(tick);
   };
 
-  const stopHold = () => {
+  const stopHold = (e?: React.PointerEvent<HTMLButtonElement>) => {
+    if (e) {
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore
+      }
+    }
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     setHoldPct(0);
   };
+
+  const canMute = music.playing || music.muted;
 
   return (
     <div
@@ -200,7 +223,7 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
                 <span className="text-lg sm:text-xl font-bold tabular-nums leading-none">
                   {fmtDeg(wxView.cur.t, wu, true)}
                 </span>
-                <span className="text-lg sm:text-xl text-white/80 font-normal leading-none">
+                <span className="text-lg sm:text-xl text-white/85 font-normal leading-none">
                   {wxStatus.condition}
                 </span>
               </div>
@@ -222,6 +245,7 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
         <div className="flex items-center gap-2.5 sm:gap-3 ml-auto shrink-0">
           {isTest && (
             <button
+              type="button"
               onClick={onExitTest}
               className="flex items-center gap-2.5 px-5 sm:px-6 py-3 min-h-[54px] sm:min-h-[60px] rounded-2xl bg-white/[0.08] hover:bg-white/15 border border-white/12 active:scale-[0.98] text-base sm:text-lg md:text-xl font-bold transition whitespace-nowrap"
             >
@@ -230,16 +254,16 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
             </button>
           )}
           <button
+            type="button"
             onPointerDown={startHold}
             onPointerUp={stopHold}
-            onPointerLeave={stopHold}
             onPointerCancel={stopHold}
-            aria-label="Снять блокировку"
-            className="relative flex items-center gap-2.5 px-5 sm:px-6 py-3 min-h-[54px] sm:min-h-[60px] rounded-2xl bg-white/[0.08] hover:bg-white/15 border border-white/12 overflow-hidden text-base sm:text-lg md:text-xl font-bold transition whitespace-nowrap"
+            aria-label="Снять блокировку (удерживайте 1.5 секунды)"
+            className="relative flex items-center gap-2.5 px-5 sm:px-6 py-3 min-h-[54px] sm:min-h-[60px] rounded-2xl bg-white/[0.08] hover:bg-white/15 border border-white/12 overflow-hidden text-base sm:text-lg md:text-xl font-bold transition whitespace-nowrap touch-none"
             title="Удерживайте 1.5 секунды для снятия блокировки"
           >
             <span
-              className="absolute inset-0 bg-[var(--blue)] opacity-60 transition-none"
+              className="absolute inset-0 bg-[var(--blue)] opacity-65 transition-none"
               style={{ width: `${holdPct}%` }}
             />
             <ShieldCheck className="relative z-10 w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
@@ -259,13 +283,13 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
           >
             {spd}
           </div>
-          <div className="text-base sm:text-lg md:text-xl uppercase tracking-[0.28em] text-white/70 font-medium">
+          <div className="text-base sm:text-lg md:text-xl uppercase tracking-[0.28em] text-white/80 font-medium">
             км/ч
           </div>
 
           {rpm !== null && (
             <div className="w-full max-w-md md:max-w-lg mt-1 flex flex-col gap-1.5">
-              <div className="flex justify-between text-sm sm:text-base text-white/70 tabular-nums">
+              <div className="flex justify-between text-sm sm:text-base text-white/80 tabular-nums">
                 <span>Обороты</span>
                 <span>{rpm.toLocaleString('ru-RU')} об/мин</span>
               </div>
@@ -282,11 +306,11 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
           )}
 
           {(tmpC !== null || oilC !== null) && (
-            <div className="flex items-center gap-6 mt-1 text-sm sm:text-base text-white/80 tabular-nums">
+            <div className="flex items-center gap-6 mt-1 text-sm sm:text-base text-white/85 tabular-nums">
               {tmpC !== null && (
                 <span>
                   ОЖ:{' '}
-                  <b className={tmpC > 105 ? 'text-[#ff5a5f]' : 'text-white'}>
+                  <b className={tmpC > 105 ? 'text-[#ff6b70]' : 'text-white'}>
                     {Math.round(convTemp(tmpC, wu))} {u}
                   </b>
                 </span>
@@ -294,7 +318,7 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
               {oilC !== null && (
                 <span>
                   Масло:{' '}
-                  <b className={oilC > 125 ? 'text-[#ff5a5f]' : 'text-white'}>
+                  <b className={oilC > 125 ? 'text-[#ff6b70]' : 'text-white'}>
                     {Math.round(convTemp(oilC, wu))} {u}
                   </b>
                 </span>
@@ -304,15 +328,14 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
         </div>
       </div>
 
-      {/* Bottom Left: Sound Mute Toggle */}
-      <div className="relative z-10 flex items-center justify-start shrink-0">
+      {/* Bottom Controls: Sound Mute + Large Media Transport + Map Launch */}
+      <div className="relative z-10 flex items-center justify-between gap-3 shrink-0">
         <button
           type="button"
           onClick={() => {
-            if (music.playing || music.muted) {
-              music.onToggleMute();
-            }
+            if (canMute) music.onToggleMute();
           }}
+          disabled={!canMute}
           aria-pressed={music.muted}
           aria-label={music.muted ? 'Включить звук' : 'Выключить звук'}
           title={
@@ -324,21 +347,61 @@ export const DrivingMode: React.FC<DrivingModeProps> = ({
               ? 'Звук выключен (нажмите, чтобы включить)'
               : 'Звук (работает при воспроизведении музыки)'
           }
-          className={`w-14 h-14 sm:w-16 sm:h-16 grid place-items-center rounded-2xl transition active:scale-95 ${
+          className={`w-16 h-16 grid place-items-center rounded-2xl border transition active:scale-95 shrink-0 disabled:opacity-35 disabled:pointer-events-none ${
             music.muted
-              ? 'bg-[#ff5a5f]/15 text-[#ff7b7e] hover:bg-[#ff5a5f]/25'
-              : music.playing
-              ? 'bg-transparent text-white hover:bg-white/10'
-              : 'bg-transparent text-white/50 hover:bg-white/10'
+              ? 'bg-[#ff5a5f]/20 border-[#ff5a5f]/40 text-[#ff8588] hover:bg-[#ff5a5f]/30'
+              : 'bg-white/[0.08] border-white/12 text-white hover:bg-white/15'
           }`}
         >
           {music.muted ? (
-            <VolumeX className="w-8 h-8 sm:w-9 sm:h-9" />
+            <VolumeX className="w-8 h-8" />
           ) : (
-            <Volume2 className="w-8 h-8 sm:w-9 sm:h-9" />
+            <Volume2 className="w-8 h-8" />
           )}
+        </button>
+
+        <div className="flex items-center gap-2.5 sm:gap-4">
+          <button
+            type="button"
+            onClick={music.onPrev}
+            aria-label="Предыдущий трек"
+            className="w-16 h-16 grid place-items-center rounded-2xl bg-white/[0.08] hover:bg-white/15 border border-white/12 text-white active:scale-95 transition"
+          >
+            <SkipBack className="w-7 h-7 fill-current" />
+          </button>
+          <button
+            type="button"
+            onClick={music.onTogglePlay}
+            aria-label={music.playing ? 'Пауза' : 'Воспроизвести'}
+            className="w-20 h-16 grid place-items-center rounded-2xl bg-[var(--blue)] text-[var(--onb)] shadow-lg hover:brightness-110 active:scale-95 transition"
+          >
+            {music.playing ? (
+              <Pause className="w-8 h-8 fill-current" />
+            ) : (
+              <Play className="w-8 h-8 fill-current ml-0.5" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={music.onNext}
+            aria-label="Следующий трек"
+            className="w-16 h-16 grid place-items-center rounded-2xl bg-white/[0.08] hover:bg-white/15 border border-white/12 text-white active:scale-95 transition"
+          >
+            <SkipForward className="w-7 h-7 fill-current" />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenMap}
+          aria-label="Открыть навигацию"
+          className="flex items-center gap-2.5 px-5 sm:px-6 min-h-[64px] rounded-2xl bg-white/[0.08] hover:bg-white/15 border border-white/12 text-white text-base sm:text-lg font-bold active:scale-95 transition shrink-0 whitespace-nowrap"
+        >
+          <MapIcon className="w-6 h-6 text-[var(--blue)] shrink-0" />
+          <span className="hidden sm:inline">Карта</span>
         </button>
       </div>
     </div>
   );
 };
+

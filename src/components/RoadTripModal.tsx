@@ -379,6 +379,8 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
     prefs.wu,
     prefs.tpms.minBar,
     prefs.tpms.maxBar,
+    prefs.obdThresholds,
+    prefs.obdAlertsOn,
     obd.dtc,
     obd.mil,
     obd.tx,
@@ -409,10 +411,10 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
   const dashOffset = ringC * (1 - progressPct);
   const ringColor =
     autoBadCount > 0
-      ? '#ff5a5f'
+      ? 'var(--bad)'
       : readyCount === totalItemsCount
-      ? '#35d66b'
-      : '#f5b82e';
+      ? 'var(--ok)'
+      : 'var(--warn)';
 
   const readinessTitle =
     autoBadCount > 0
@@ -601,19 +603,19 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
   const levelStyles = (lvl: CheckLevel) => {
     if (lvl === 'bad') {
       return {
-        badge: 'bg-[#ff5a5f]/15 text-[#ff5a5f] border-[#ff5a5f]/30',
-        card: 'border-[#ff5a5f]/30 hover:border-[#ff5a5f]/60',
+        badge: 'bg-[var(--bad)]/15 text-[var(--bad)] border-[var(--bad)]/30',
+        card: 'border-[var(--bad)]/30 hover:border-[var(--bad)]/60',
       };
     }
     if (lvl === 'warn') {
       return {
-        badge: 'bg-[#f5b82e]/15 text-[#f5b82e] border-[#f5b82e]/30',
-        card: 'border-[var(--bd)] hover:border-[#f5b82e]/50',
+        badge: 'bg-[var(--warn)]/15 text-[var(--warn)] border-[var(--warn)]/30',
+        card: 'border-[var(--bd)] hover:border-[var(--warn)]/50',
       };
     }
     return {
-      badge: 'bg-[#2dd4bf]/15 text-[#2dd4bf] border-[#2dd4bf]/30',
-      card: 'border-[var(--bd)] hover:border-[#2dd4bf]/50',
+      badge: 'bg-[var(--ok)]/15 text-[var(--ok)] border-[var(--ok)]/30',
+      card: 'border-[var(--bd)] hover:border-[var(--ok)]/50',
     };
   };
 
@@ -648,7 +650,7 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Закрыть помощник"
-            className="grid place-items-center w-10 h-10 rounded-xl bg-[var(--panel2)] hover:opacity-80 shrink-0"
+            className="grid place-items-center w-11 h-11 rounded-xl bg-[var(--panel2)] hover:opacity-80 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -688,10 +690,10 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                   <RoadEmblemSvg
                     className={`w-6 h-6 mb-1 ${
                       autoBadCount > 0
-                        ? 'text-[#ff5a5f]'
+                        ? 'text-[var(--bad)]'
                         : readyCount === totalItemsCount
-                        ? 'text-[#35d66b]'
-                        : 'text-[#f5b82e]'
+                        ? 'text-[var(--ok)]'
+                        : 'text-[var(--warn)]'
                     }`}
                   />
                   <span className="text-xs font-semibold tabular-nums text-[var(--text)]">
@@ -704,17 +706,17 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
               <p className="text-xs text-[var(--muted)] mt-1 max-w-[260px] leading-relaxed">{readinessDesc}</p>
 
               <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 text-xs font-medium">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--panel)] border border-[var(--bd)] text-[#35d66b] tabular-nums">
-                  <span className="w-2 h-2 rounded-full bg-[#35d66b]" />
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--panel)] border border-[var(--bd)] text-[var(--ok)] tabular-nums">
+                  <span className="w-2 h-2 rounded-full bg-[var(--ok)]" />
                   В норме {autoOkCount}
                 </span>
                 <span
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--panel)] border border-[var(--bd)] tabular-nums ${
-                    autoBadCount > 0 ? 'text-[#ff5a5f]' : 'text-[#f5b82e]'
+                    autoBadCount > 0 ? 'text-[var(--bad)]' : 'text-[var(--warn)]'
                   }`}
                 >
                   <span
-                    className={`w-2 h-2 rounded-full ${autoBadCount > 0 ? 'bg-[#ff5a5f]' : 'bg-[#f5b82e]'}`}
+                    className={`w-2 h-2 rounded-full ${autoBadCount > 0 ? 'bg-[var(--bad)]' : 'bg-[var(--warn)]'}`}
                   />
                   Внимание {autoWarnCount + autoBadCount}
                 </span>
@@ -735,7 +737,7 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
 
               {!fuelIsLive && (
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[0.6875rem] text-[var(--muted)]">
+                  <div className="flex items-center justify-between text-xs text-[var(--muted)]">
                     <span>Топливо в баке (вручную)</span>
                     <b className="text-[var(--text)] tabular-nums">
                       {Math.round(effectiveFuelPct)}% · {Math.round(litersInTank)} л
@@ -752,14 +754,14 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                       const val = Number(e.target.value);
                       updateRt((curr) => ({ ...curr, manualFuelPct: val }));
                     }}
-                    className="w-full accent-[var(--blue)] h-2 rounded-lg cursor-pointer"
+                    className="w-full accent-[var(--blue)] h-3 rounded-lg cursor-pointer"
                   />
                 </div>
               )}
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[0.6875rem] text-[var(--muted)]">Планируемый маршрут (км)</span>
+                  <span className="text-xs text-[var(--muted)]">Планируемый маршрут (км)</span>
                   <NumericInput
                     value={plannedKm}
                     min={20}
@@ -767,7 +769,7 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                     fallback={400}
                     ariaLabel="Планируемый маршрут (км)"
                     onCommit={(v) => updateRt((curr) => ({ ...curr, plannedDistanceKm: v }))}
-                    className="w-20 px-2 py-1 rounded-lg bg-[var(--field)] border border-[var(--bd)] text-xs font-bold text-right tabular-nums"
+                    className="w-20 min-h-[38px] px-2 py-1 rounded-lg bg-[var(--field)] border border-[var(--bd)] text-xs font-bold text-right tabular-nums"
                   />
                 </div>
                 <div className="grid grid-cols-4 gap-1.5">
@@ -776,7 +778,7 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                       key={d}
                       type="button"
                       onClick={() => updateRt((curr) => ({ ...curr, plannedDistanceKm: d }))}
-                      className={`py-1.5 rounded-lg text-[0.6875rem] font-semibold tabular-nums transition-colors ${
+                      className={`min-h-[42px] py-2 rounded-lg text-xs font-semibold tabular-nums transition-colors ${
                         plannedKm === d
                           ? 'bg-[var(--blue)] text-[var(--onb)]'
                           : 'bg-[var(--panel)] text-[var(--muted)] hover:text-[var(--text)]'
@@ -790,24 +792,24 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="p-2.5 rounded-xl bg-[var(--panel)] border border-[var(--bd)]/60">
-                  <span className="block text-[0.6875rem] text-[var(--muted)]">Дозаправки</span>
+                  <span className="block text-xs text-[var(--muted)]">Дозаправки</span>
                   <b
                     className={`block font-semibold tabular-nums ${
-                      refuelStops === 0 ? 'text-[#35d66b]' : 'text-[#f5b82e]'
+                      refuelStops === 0 ? 'text-[var(--ok)]' : 'text-[var(--warn)]'
                     }`}
                   >
                     {refuelStops === 0 ? 'Без АЗС' : `~${refuelStops} АЗС`}
                   </b>
-                  <span className="block text-[0.625rem] text-[var(--muted)] tabular-nums">
+                  <span className="block text-xs text-[var(--muted)] tabular-nums">
                     ~{neededLiters} л ({avgCons.toFixed(1)} л/100)
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-[var(--panel)] border border-[var(--bd)]/60">
-                  <span className="block text-[0.6875rem] text-[var(--muted)]">Время и бюджет</span>
+                  <span className="block text-xs text-[var(--muted)]">Время и бюджет</span>
                   <b className="block font-semibold tabular-nums">
                     ~{estHours >= 1 ? `${estHours.toFixed(1)} ч` : `${Math.round(estHours * 60)} мин`}
                   </b>
-                  <span className="block text-[0.625rem] text-[var(--muted)] tabular-nums truncate">
+                  <span className="block text-xs text-[var(--muted)] tabular-nums truncate">
                     {estFuelCost !== null
                       ? `~${estFuelCost.toLocaleString('ru-RU')} ${getCurrencySymbol(prefs.currency)}`
                       : estHours >= 2.5
@@ -886,8 +888,8 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                           <div
                             className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border ${
                               iceOrBadWarn.sev === 'bad'
-                                ? 'bg-[#f5b82e]/15 text-[#ffd266] border-[#f5b82e]/30'
-                                : 'bg-[#f5b82e]/12 text-[#f5b82e] border-[#f5b82e]/25'
+                                ? 'bg-[var(--bad)]/15 text-[var(--bad)] border-[var(--bad)]/30'
+                                : 'bg-[var(--warn)]/12 text-[var(--warn)] border-[var(--warn)]/25'
                             }`}
                           >
                             {iceOrBadWarn.ic === 'ice' ? (
@@ -902,7 +904,7 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                             </span>
                           </div>
                         ) : (
-                          <div className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#35d66b]/12 text-[#35d66b] border border-[#35d66b]/25">
+                          <div className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--ok)]/12 text-[var(--ok)] border border-[var(--ok)]/25">
                             Дорожные условия в норме
                           </div>
                         )}
@@ -911,7 +913,7 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                           onClick={onRefreshWeather}
                           title="Обновить погоду"
                           aria-label="Обновить погоду"
-                          className="grid place-items-center w-9 h-9 rounded-xl bg-[var(--panel)] border border-[var(--bd)] text-[var(--muted)] hover:text-[var(--text)] transition-colors"
+                          className="grid place-items-center w-11 h-11 rounded-xl bg-[var(--panel)] border border-[var(--bd)] text-[var(--muted)] hover:text-[var(--text)] transition-colors"
                         >
                           <RefreshCw className="w-4 h-4" />
                         </button>
@@ -939,11 +941,11 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                             key={slot.key}
                             className={`px-2 py-2.5 rounded-xl border flex flex-col items-center text-center gap-1.5 ${
                               idx === 0
-                                ? 'bg-[var(--panel)] border-[#f5b82e]/35'
+                                ? 'bg-[var(--panel)] border-[var(--warn)]/35'
                                 : 'bg-[var(--panel)]/80 border-[var(--bd)]/60'
                             }`}
                           >
-                            <span className="text-[0.6875rem] text-[var(--muted)] tabular-nums leading-none">
+                            <span className="text-xs text-[var(--muted)] tabular-nums leading-none">
                               {slot.label}
                             </span>
                             <WxIcon kind={slotInfo[0]} className="w-6 h-6 my-0.5" />
@@ -951,21 +953,21 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                               {fmtDeg(slot.t, prefs.wu)}
                             </b>
 
-                            <div className="w-full pt-1 border-t border-[var(--bd)]/50 space-y-1 text-[0.6875rem] text-[var(--muted)] tabular-nums leading-none">
+                            <div className="w-full pt-1 border-t border-[var(--bd)]/50 space-y-1 text-xs text-[var(--muted)] tabular-nums leading-none">
                               <div className="flex items-center justify-center gap-1">
                                 <Droplets
                                   className={`w-3 h-3 shrink-0 ${
-                                    hasPrecip ? 'text-[#60a5fa]' : 'text-[var(--muted)]/60'
+                                    hasPrecip ? 'text-[var(--blue)]' : 'text-[var(--muted)]/60'
                                   }`}
                                 />
                                 <span className={hasPrecip ? 'text-[var(--text)]' : ''}>{precipLabel}</span>
                               </div>
                               <div className="flex items-center justify-center gap-1">
-                                <Wind className="w-3 h-3 text-[#7dd3fc] shrink-0" />
+                                <Wind className="w-3 h-3 text-[var(--blue)] shrink-0" />
                                 <span>{windVal}</span>
                               </div>
                               <div className="flex items-center justify-center gap-1">
-                                <span className="text-[0.625rem] opacity-75">влажн.</span>
+                                <span className="opacity-85">влажн.</span>
                                 <span>{humVal}</span>
                               </div>
                             </div>
@@ -990,7 +992,7 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                   <button
                     type="button"
                     onClick={addWinterKit}
-                    className="px-3 py-1.5 rounded-xl bg-[#7dd3fc]/12 text-[#7dd3fc] border border-[#7dd3fc]/25 text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90"
+                    className="min-h-[42px] px-3 py-1.5 rounded-xl bg-[var(--blue)]/12 text-[var(--blue)] border border-[var(--blue)]/25 text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90"
                   >
                     <Snowflake className="w-3.5 h-3.5" /> Зимний набор
                   </button>
@@ -998,14 +1000,14 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setAddingItem((v) => !v)}
-                  className="px-3 py-1.5 rounded-xl bg-[var(--panel)] border border-[var(--bd)] text-xs font-medium inline-flex items-center gap-1.5 hover:border-[var(--blue)] transition-colors"
+                  className="min-h-[42px] px-3 py-1.5 rounded-xl bg-[var(--panel)] border border-[var(--bd)] text-xs font-medium inline-flex items-center gap-1.5 hover:border-[var(--blue)] transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5 text-[var(--blue)]" /> Добавить пункт
                 </button>
                 <button
                   type="button"
                   onClick={resetChecklist}
-                  className="px-3 py-1.5 rounded-xl bg-[var(--panel)] border border-[var(--bd)] text-xs font-semibold uppercase tracking-wide inline-flex items-center gap-1.5 hover:text-[#ff5a5f] transition-colors"
+                  className="min-h-[42px] px-3 py-1.5 rounded-xl bg-[var(--panel)] border border-[var(--bd)] text-xs font-semibold uppercase tracking-wide inline-flex items-center gap-1.5 hover:text-[var(--bad)] transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> Сбросить
                 </button>
@@ -1080,7 +1082,7 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                           {item.label}
                         </span>
                         {liveHint && !item.checked && (
-                          <span className="block text-[0.6875rem] text-[var(--muted)] mt-0.5 truncate tabular-nums">
+                          <span className="block text-xs text-[var(--muted)] mt-0.5 truncate tabular-nums">
                             {liveHint.text}
                           </span>
                         )}
@@ -1091,9 +1093,9 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                       <button
                         type="button"
                         onClick={liveHint.onAction}
-                        className="px-2.5 py-1 rounded-lg bg-[var(--blue)]/15 text-[var(--blue)] text-[0.6875rem] font-semibold inline-flex items-center gap-1 shrink-0 hover:bg-[var(--blue)]/25"
+                        className="min-h-[44px] px-3 py-1.5 rounded-lg bg-[var(--blue)]/15 text-[var(--blue)] text-xs font-semibold inline-flex items-center gap-1 shrink-0 hover:bg-[var(--blue)]/25"
                       >
-                        <MapPin className="w-3 h-3" />
+                        <MapPin className="w-3.5 h-3.5" />
                         {liveHint.actionLabel}
                       </button>
                     )}
@@ -1104,9 +1106,9 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                         onClick={() => removeChecklistItem(item.id)}
                         aria-label="Удалить пункт"
                         title="Удалить пункт"
-                        className="grid place-items-center w-8 h-8 rounded-lg text-[var(--muted)] hover:text-[#ff5a5f] hover:bg-[var(--panel)] shrink-0"
+                        className="grid place-items-center w-11 h-11 rounded-lg text-[var(--muted)] hover:text-[var(--bad)] hover:bg-[var(--panel)] shrink-0"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     )}
                   </div>

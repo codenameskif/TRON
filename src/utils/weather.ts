@@ -515,3 +515,95 @@ export async function searchCities(query: string): Promise<{ results: CityCoord[
     };
   }
 }
+
+const GPS_CITY_CACHE_KEY = 'hu_gps_city_v1';
+
+interface GpsCityCacheEntry extends CityCoord {
+  at: number;
+}
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function getCachedGpsCity(lat: number, lon: number): CityCoord | null {
+  try {
+    const raw = localStorage.getItem(GPS_CITY_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as GpsCityCacheEntry;
+    if (
+      parsed &&
+      typeof parsed.n === 'string' &&
+      parsed.n &&
+      Date.now() - (parsed.at || 0) < 12 * 3600_000 &&
+      haversineKm(lat, lon, parsed.la, parsed.lo) <= 8
+    ) {
+      return { n: parsed.n, la: lat, lo: lon, s: parsed.s };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function findNearestOfflineCity(lat: number, lon: number, maxKm = 65): CityCoord | null {
+  let best: CityCoord | null = null;
+  let bestDist = maxKm;
+  for (const [n, cla, clo, s] of OFFLINE_CITIES) {
+    const dist = haversineKm(lat, lon, cla, clo);
+    if (dist <= bestDist) {
+      bestDist = dist;
+      best = { n, la: lat, lo: lon, s };
+    }
+  }
+  return best;
+}
+
+export async function resolveCityFromCoords(lat: number, lon: number): Promise<CityCoord | null> {
+  const cached = getCachedGpsCity(lat, lon);
+  if (cached) return cached;
+
+  try {
+    interface NomRevResp {
+      name?: string;
+      address?: {
+        city?: string;
+        town?: string;
+        village?: string;
+        municipality?: string;
+        hamlet?: string;
+        state?: string;
+        country?: string;
+      };
+    }
+    const j = await fetchJson<NomRevResp>(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=ru&zoom=10`,
+      6500
+    );
+    const addr = j.address || {};
+    const cityName =
+      addr.city || addr.town || addr.village || addr.municipality || addr.hamlet || j.name || addr.state;
+    if (cityName) {
+      const sub = [addr.state, addr.country].filter((x): x is string => Boolean(x && x !== cityName)).join(', ');
+      const resolved: GpsCityCacheEntry = { n: cityName, la: lat, lo: lon, s: sub || undefined, at: Date.now() };
+      try {
+        localStorage.setItem(GPS_CITY_CACHE_KEY, JSON.stringify(resolved));
+      } catch {
+        // ignore
+      }
+      return { n: resolved.n, la: lat, lo: lon, s: resolved.s };
+    }
+  } catch {
+    // fallback to offline city lookup
+  }
+
+  return findNearestOfflineCity(lat, lon);
+}
+

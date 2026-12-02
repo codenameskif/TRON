@@ -142,21 +142,21 @@ const MapShortcutsStrip: React.FC<{
 }) => {
   const roadColorClass =
     roadStatus?.sev === 'bad'
-      ? 'text-[#ff5b5b]'
+      ? 'text-[var(--bad)]'
       : roadStatus?.sev === 'warn'
-      ? 'text-[#f5c02e]'
+      ? 'text-[var(--warn)]'
       : roadStatus?.sev === 'ok'
-      ? 'text-[#34c759]'
+      ? 'text-[var(--ok)]'
       : 'text-[var(--blue)]';
 
   return (
-    <div className="anim-slide-up anim-delay-2 absolute bottom-3.5 left-3 right-[62px] z-10 flex flex-col gap-1.5 pointer-events-none">
+    <div className="anim-slide-up anim-delay-2 absolute bottom-3.5 left-3 right-[66px] z-10 flex flex-col gap-1.5 pointer-events-none">
       {roadStatus && (
         <button
           type="button"
           onClick={onTapRoadStatus}
           title={roadStatus.s ? `${roadStatus.t} — ${roadStatus.s}` : roadStatus.t}
-          className="pointer-events-auto self-start max-w-full inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md hover:border-[var(--blue)]/60 transition-colors text-left"
+          className="pointer-events-auto self-start max-w-full min-h-[44px] inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md hover:border-[var(--blue)]/60 transition-colors text-left"
         >
           <span className={`shrink-0 ${roadColorClass}`}>
             <AlertMessageIcon ic={roadStatus.ic} className="w-4 h-4" />
@@ -166,14 +166,14 @@ const MapShortcutsStrip: React.FC<{
               {roadStatus.t}
             </b>
             {roadStatus.s && (
-              <span className="text-[0.6875rem] text-[var(--muted)] truncate hidden sm:inline">
+              <span className="text-xs text-[var(--muted)] truncate hidden sm:inline">
                 {roadStatus.s}
               </span>
             )}
           </span>
         </button>
       )}
-      <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+      <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 pr-1">
       {shortcuts.map((s) => {
         const isActive = activeShortcutId === s.id;
         const isBusy = searchingId === s.id;
@@ -191,7 +191,7 @@ const MapShortcutsStrip: React.FC<{
             type="button"
             onClick={() => onTapShortcut(s)}
             title={s.address || s.placeName || s.label}
-            className={`group relative shrink-0 flex items-center gap-2 px-2.5 py-1.5 rounded-xl border shadow-md transition-colors active:scale-95 ${
+            className={`group relative shrink-0 min-h-[44px] flex items-center gap-2 px-2.5 py-1.5 rounded-xl border shadow-md transition-colors active:scale-95 ${
               isActive
                 ? 'bg-[var(--blue)] text-[var(--onb)] border-[var(--blue)]'
                 : editMode
@@ -209,10 +209,10 @@ const MapShortcutsStrip: React.FC<{
               {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : renderShortcutIcon(s.icon, 'w-3.5 h-3.5')}
             </span>
 
-            <span className="text-left min-w-0 max-w-[112px]">
+            <span className="text-left min-w-0 max-w-[118px]">
               <b className="block text-xs font-semibold leading-tight truncate">{s.label}</b>
               <span
-                className={`block text-[0.625rem] leading-tight truncate mt-0.5 ${
+                className={`block text-xs leading-tight truncate mt-0.5 ${
                   isActive ? 'opacity-85' : 'text-[var(--muted)]'
                 }`}
               >
@@ -235,7 +235,7 @@ const MapShortcutsStrip: React.FC<{
           onClick={onAddShortcut}
           title="Добавить свой виджет"
           aria-label="Добавить виджет на карту"
-          className="shrink-0 grid place-items-center w-10 h-10 rounded-xl bg-[var(--fl2)] border border-dashed border-[var(--blue)] text-[var(--blue)] shadow-md hover:bg-[var(--blue)]/10 transition-colors"
+          className="shrink-0 grid place-items-center w-11 h-11 rounded-xl bg-[var(--fl2)] border border-dashed border-[var(--blue)] text-[var(--blue)] shadow-md hover:bg-[var(--blue)]/10 transition-colors"
         >
           <Plus className="w-4 h-4" />
         </button>
@@ -246,7 +246,7 @@ const MapShortcutsStrip: React.FC<{
         onClick={onToggleEditMode}
         title={editMode ? 'Завершить редактирование' : 'Редактировать виджеты на карте'}
         aria-label={editMode ? 'Готово' : 'Редактировать виджеты'}
-        className={`shrink-0 grid place-items-center w-10 h-10 rounded-xl border shadow-md transition-colors ${
+        className={`shrink-0 grid place-items-center w-11 h-11 rounded-xl border shadow-md transition-colors ${
           editMode
             ? 'bg-[var(--blue)] text-[var(--onb)] border-[var(--blue)]'
             : 'bg-[var(--fl2)] text-[var(--ico2)] border-[var(--bd)]/50 hover:text-[var(--text)]'
@@ -278,6 +278,7 @@ const LeafletFallbackMap: React.FC<{
   offlinePreferCache?: boolean;
   onSwitchOnline?: () => void;
   onRouteSummary?: (summary: RouteSummary | null) => void;
+  onRouteError?: (err: string | null) => void;
 }> = ({
   theme,
   activeLat,
@@ -296,6 +297,7 @@ const LeafletFallbackMap: React.FC<{
   offlinePreferCache,
   onSwitchOnline,
   onRouteSummary,
+  onRouteError,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -338,10 +340,18 @@ const LeafletFallbackMap: React.FC<{
       }
     });
 
-    const ro = new ResizeObserver(() => map.invalidateSize());
+    let resizeRaf = 0;
+    const ro = new ResizeObserver(() => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        map.invalidateSize();
+      });
+    });
     ro.observe(el);
 
     return () => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
       ro.disconnect();
       if (prevTileTimerRef.current) clearTimeout(prevTileTimerRef.current);
       map.remove();
@@ -600,11 +610,13 @@ const LeafletFallbackMap: React.FC<{
     }
     if (!destination) {
       onRouteSummary?.(null);
+      onRouteError?.(null);
       return;
     }
 
     let cancelled = false;
     onRouteSummary?.(null);
+    onRouteError?.(null);
 
     const pinIcon = L.divIcon({
       className: 'autodash-dest-pin',
@@ -624,7 +636,12 @@ const LeafletFallbackMap: React.FC<{
     map.fitBounds(routeLineRef.current.getBounds(), { padding: [50, 90] });
 
     computeOsmRoute(activeLat, activeLon, destination.lat, destination.lng, mapSettings?.osmOrsApiKey).then((res) => {
-      if (cancelled || !mapRef.current || !res) return;
+      if (cancelled || !mapRef.current) return;
+      if (!res) {
+        onRouteError?.('Маршрут по прямой (нет связи с сервером маршрутизации)');
+        return;
+      }
+      onRouteError?.(null);
       if (routeLineRef.current) {
         mapRef.current.removeLayer(routeLineRef.current);
       }
@@ -642,6 +659,7 @@ const LeafletFallbackMap: React.FC<{
 
     return () => {
       cancelled = true;
+      onRouteError?.(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destination, mapSettings?.osmOrsApiKey]);
@@ -877,7 +895,7 @@ const GoogleMapOverlays: React.FC<{
             onClick={() => onSelectShortcutPin(s)}
           >
             <div
-              className="flex items-center gap-1 px-2 py-1 rounded-full border border-white/80 text-white text-[0.6875rem] font-semibold shadow-lg cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-full border border-white/80 text-white text-xs font-semibold shadow-lg cursor-pointer"
               style={{ backgroundColor: getShortcutAccent(s.icon) }}
             >
               {renderShortcutIcon(s.icon, 'w-3 h-3')}
@@ -901,9 +919,10 @@ const GoogleMapOverlays: React.FC<{
 const PlaceSearchBox: React.FC<{
   activeLat: number;
   activeLon: number;
+  speedKmh?: number;
   onSelectPlace: (target: RouteTarget) => void;
   onClose: () => void;
-}> = ({ activeLat, activeLon, onSelectPlace, onClose }) => {
+}> = ({ activeLat, activeLon, speedKmh = 0, onSelectPlace, onClose }) => {
   const placesLib = useMapsLibrary('places');
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<google.maps.places.AutocompleteSuggestion[]>([]);
@@ -970,17 +989,26 @@ const PlaceSearchBox: React.FC<{
   };
 
   return (
-    <div className="anim-popover absolute top-16 left-3.5 right-3.5 sm:w-80 sm:right-auto z-20 rounded-2xl bg-[var(--pbg)] border border-[var(--pbd)] shadow-2xl overflow-hidden">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--psep)]">
+    <div className="pointer-events-auto anim-popover w-full sm:w-80 rounded-2xl bg-[var(--pbg)] border border-[var(--pbd)] shadow-2xl overflow-hidden">
+      {speedKmh >= 10 && (
+        <div className="px-3.5 py-2 bg-[var(--warn)]/15 border-b border-[var(--warn)]/30 text-xs font-medium text-[var(--warn)]">
+          Ввод адреса во время движения небезопасен
+        </div>
+      )}
+      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-[var(--psep)]">
         <Search className="w-4 h-4 text-[var(--muted)] shrink-0" />
         <input
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Куда едем? Поиск адреса или места…"
-          className="flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--muted)]"
+          className="flex-1 min-h-[38px] bg-transparent text-sm outline-none placeholder:text-[var(--muted)]"
         />
-        <button onClick={onClose} aria-label="Закрыть поиск" className="p-1 rounded-lg hover:bg-[var(--panel2)]">
+        <button
+          onClick={onClose}
+          aria-label="Закрыть поиск"
+          className="min-w-[44px] min-h-[44px] -mr-1.5 grid place-items-center rounded-xl hover:bg-[var(--panel2)]"
+        >
           <X className="w-4 h-4" />
         </button>
       </div>
@@ -1245,7 +1273,6 @@ const GoogleMapsInsideProvider: React.FC<{
       ) : (
         <div className={`absolute inset-0 z-0 ${theme === 'dark' ? 'map-night-shift' : ''} ${pickingOnMap ? 'cursor-crosshair' : ''}`}>
           <GoogleMap
-            key={theme}
             style={{ width: '100%', height: '100%' }}
             defaultCenter={{ lat: activeLat, lng: activeLon }}
             defaultZoom={14}
@@ -1279,113 +1306,116 @@ const GoogleMapsInsideProvider: React.FC<{
         </div>
       )}
 
-      {/* Top Left City / GPS / Search trigger */}
-      <div className="anim-slide-down anim-delay-1 absolute top-3.5 left-3.5 z-10 flex items-center gap-2">
-        <div className="flex items-center gap-2 bg-[var(--float)] h-10 px-3.5 rounded-xl border border-[var(--bd)]/50 shadow-sm">
-          <MapPin className="w-4 h-4 text-[#ff514d] shrink-0" />
-          <span className="text-sm md:text-base font-medium truncate max-w-[140px]">{city.n}</span>
-          {gpsPos?.live && (
-            <span className="text-xs text-[var(--muted)] tabular-nums flex items-center gap-1">
-              <Navigation className="w-3 h-3 text-[var(--blue)]" />
-              {Math.round(speedKmh)} км/ч
-            </span>
+      {/* Top Left City / GPS / Search & contextual route/search banners */}
+      <div className="anim-slide-down anim-delay-1 absolute top-3.5 left-3.5 right-3.5 z-20 flex flex-col items-start gap-2 pointer-events-none">
+        <div className="pointer-events-auto flex items-center gap-2 flex-wrap max-w-[calc(100%-112px)]">
+          <div className="flex items-center gap-2 bg-[var(--float)] min-h-[44px] px-3.5 rounded-xl border border-[var(--bd)]/50 shadow-sm">
+            <MapPin className="w-4 h-4 text-[#ff514d] shrink-0" />
+            <span className="text-sm md:text-base font-medium truncate max-w-[140px]">{city.n}</span>
+            {gpsPos?.live && (
+              <span className="text-xs text-[var(--muted)] tabular-nums flex items-center gap-1 whitespace-nowrap shrink-0">
+                <Navigation className="w-3 h-3 text-[var(--blue)] shrink-0" />
+                {Math.round(speedKmh)} км/ч
+              </span>
+            )}
+          </div>
+
+          {!googleFailed && !pickingOnMap && (
+            <button
+              onClick={() => setSearchOpen((v) => !v)}
+              title="Найти место и построить маршрут"
+              aria-label="Поиск маршрута"
+              className={`flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-[var(--bd)]/50 shadow-sm text-xs md:text-sm font-medium transition-colors ${
+                searchOpen || destination
+                  ? 'bg-[var(--blue)] text-[var(--onb)]'
+                  : 'bg-[var(--fl2)] text-[var(--text)] hover:opacity-90'
+              }`}
+            >
+              <Search className="w-4 h-4" />
+              <span className="hidden sm:inline">Маршрут</span>
+            </button>
           )}
         </div>
 
-        {!googleFailed && !pickingOnMap && (
-          <button
-            onClick={() => setSearchOpen((v) => !v)}
-            title="Найти место и построить маршрут"
-            aria-label="Поиск маршрута"
-            className={`flex items-center gap-1.5 h-10 px-3 rounded-xl border border-[var(--bd)]/50 shadow-sm text-xs md:text-sm font-medium transition-colors ${
-              searchOpen || destination
-                ? 'bg-[var(--blue)] text-[var(--onb)]'
-                : 'bg-[var(--fl2)] text-[var(--text)] hover:opacity-90'
-            }`}
-          >
-            <Search className="w-4 h-4" />
-            <span className="hidden sm:inline">Маршрут</span>
-          </button>
+        {/* Pick-on-map instruction banner */}
+        {pickingOnMap && editingDraft && (
+          <div className="pointer-events-auto anim-popover flex items-center gap-2.5 bg-[var(--blue)] text-[var(--onb)] px-3.5 py-2 rounded-xl shadow-xl max-w-full">
+            <Crosshair className="w-4 h-4 shrink-0" />
+            <span className="text-xs md:text-sm font-medium">
+              Нажмите на карту, чтобы выбрать точку для «{editingDraft.label}»
+            </span>
+            <button
+              type="button"
+              onClick={() => setPickingOnMap(false)}
+              className="ml-auto min-h-[44px] px-3 rounded-lg bg-black/20 text-xs font-semibold hover:bg-black/30"
+            >
+              Отмена
+            </button>
+          </div>
+        )}
+
+        {/* Places Search Popover */}
+        {searchOpen && !googleFailed && !pickingOnMap && (
+          <PlaceSearchBox
+            activeLat={activeLat}
+            activeLon={activeLon}
+            speedKmh={speedKmh}
+            onSelectPlace={(target) => {
+              setDestination(target);
+              setFollowCar(false);
+            }}
+            onClose={() => setSearchOpen(false)}
+          />
+        )}
+
+        {/* Route Summary Banner */}
+        {destination && !pickingOnMap && (
+          <div className="pointer-events-auto anim-popover flex items-center gap-2 bg-[var(--pbg)] px-3.5 py-2 rounded-xl border border-[var(--pbd)] shadow-lg max-w-[min(360px,100%)]">
+            <Route className="w-4 h-4 text-[var(--blue)] shrink-0" />
+            <div className="min-w-0 flex-1">
+              <b className="block text-xs font-semibold truncate">{destination.name}</b>
+              <span className="block text-xs text-[var(--muted)] tabular-nums">
+                {googleFailed
+                  ? `~${(haversineMeters(activeLat, activeLon, destination.lat, destination.lng) / 1000).toFixed(1)} км (по прямой)`
+                  : routeError
+                  ? routeError
+                  : routeSummary
+                  ? `${(routeSummary.distanceMeters / 1000).toFixed(1)} км · ${Math.max(1, Math.round(routeSummary.durationMillis / 60000))} мин`
+                  : 'Расчёт маршрута…'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const res = launchQuickMapApp(mapSettings, {
+                  lat: destination.lat,
+                  lon: destination.lng,
+                  label: destination.name,
+                });
+                if (res.message) onToast?.(res.message, { sev: res.ok ? 'info' : 'warn' });
+              }}
+              title={`Открыть в ${getQuickMapOption(mapSettings.quickMapApp).label}`}
+              aria-label={`Открыть в ${getQuickMapOption(mapSettings.quickMapApp).label}`}
+              className="flex items-center gap-1 min-h-[44px] px-2.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-semibold shrink-0 hover:opacity-90"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>{getQuickMapOption(mapSettings.quickMapApp).shortLabel}</span>
+            </button>
+            <button
+              onClick={() => {
+                setDestination(null);
+                setRouteSummary(null);
+                setRouteError(null);
+                handleRecenter();
+              }}
+              aria-label="Сбросить маршрут"
+              className="min-w-[44px] min-h-[44px] -mr-1.5 grid place-items-center rounded-xl hover:bg-[var(--panel2)] text-[var(--muted)] hover:text-[var(--text)]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         )}
       </div>
-
-      {/* Pick-on-map instruction banner */}
-      {pickingOnMap && editingDraft && (
-        <div className="anim-popover absolute top-16 left-3.5 right-3.5 sm:right-auto z-20 flex items-center gap-2.5 bg-[var(--blue)] text-[var(--onb)] px-3.5 py-2.5 rounded-xl shadow-xl">
-          <Crosshair className="w-4 h-4 shrink-0" />
-          <span className="text-xs md:text-sm font-medium">
-            Нажмите на карту, чтобы выбрать точку для «{editingDraft.label}»
-          </span>
-          <button
-            type="button"
-            onClick={() => setPickingOnMap(false)}
-            className="ml-auto px-2.5 py-1 rounded-lg bg-black/20 text-xs font-semibold hover:bg-black/30"
-          >
-            Отмена
-          </button>
-        </div>
-      )}
-
-      {/* Places Search Popover */}
-      {searchOpen && !googleFailed && !pickingOnMap && (
-        <PlaceSearchBox
-          activeLat={activeLat}
-          activeLon={activeLon}
-          onSelectPlace={(target) => {
-            setDestination(target);
-            setFollowCar(false);
-          }}
-          onClose={() => setSearchOpen(false)}
-        />
-      )}
-
-      {/* Route Summary Banner */}
-      {destination && !pickingOnMap && (
-        <div className="anim-popover absolute top-16 left-3.5 z-10 flex items-center gap-2.5 bg-[var(--pbg)] px-3.5 py-2 rounded-xl border border-[var(--pbd)] shadow-lg max-w-[330px]">
-          <Route className="w-4 h-4 text-[var(--blue)] shrink-0" />
-          <div className="min-w-0 flex-1">
-            <b className="block text-xs font-semibold truncate">{destination.name}</b>
-            <span className="block text-[0.6875rem] text-[var(--muted)] tabular-nums">
-              {googleFailed
-                ? `~${(haversineMeters(activeLat, activeLon, destination.lat, destination.lng) / 1000).toFixed(1)} км (по прямой)`
-                : routeError
-                ? routeError
-                : routeSummary
-                ? `${(routeSummary.distanceMeters / 1000).toFixed(1)} км · ${Math.max(1, Math.round(routeSummary.durationMillis / 60000))} мин`
-                : 'Расчёт маршрута…'}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              const res = launchQuickMapApp(mapSettings, {
-                lat: destination.lat,
-                lon: destination.lng,
-                label: destination.name,
-              });
-              if (res.message) onToast?.(res.message, { sev: res.ok ? 'info' : 'warn' });
-            }}
-            title={`Открыть в ${getQuickMapOption(mapSettings.quickMapApp).label}`}
-            aria-label={`Открыть в ${getQuickMapOption(mapSettings.quickMapApp).label}`}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--blue)] text-[var(--onb)] text-[0.6875rem] font-semibold shrink-0 hover:opacity-90"
-          >
-            <ExternalLink className="w-3 h-3" />
-            <span>{getQuickMapOption(mapSettings.quickMapApp).shortLabel}</span>
-          </button>
-          <button
-            onClick={() => {
-              setDestination(null);
-              setRouteSummary(null);
-              setRouteError(null);
-              handleRecenter();
-            }}
-            aria-label="Сбросить маршрут"
-            className="p-1 rounded-lg hover:bg-[var(--panel2)] text-[var(--muted)] hover:text-[var(--text)]"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
 
       {/* Quick Editable Map Widgets (Домой / Работа / Мойка / Заправка) */}
       {!pickingOnMap && (
@@ -1410,7 +1440,7 @@ const GoogleMapsInsideProvider: React.FC<{
             onClick={() => handleZoom(1)}
             title="Приблизить карту"
             aria-label="Приблизить карту"
-            className="grid place-items-center w-10 h-10 text-[var(--ico2)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50 active:scale-95 transition-colors border-b border-[var(--bd)]/40"
+            className="grid place-items-center w-11 h-11 text-[var(--ico2)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50 active:scale-95 transition-colors border-b border-[var(--bd)]/40"
           >
             <Plus className="w-5 h-5" />
           </button>
@@ -1419,7 +1449,7 @@ const GoogleMapsInsideProvider: React.FC<{
             onClick={() => handleZoom(-1)}
             title="Отдалить карту"
             aria-label="Отдалить карту"
-            className="grid place-items-center w-10 h-10 text-[var(--ico2)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50 active:scale-95 transition-colors"
+            className="grid place-items-center w-11 h-11 text-[var(--ico2)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50 active:scale-95 transition-colors"
           >
             <Minus className="w-5 h-5" />
           </button>
@@ -1430,8 +1460,8 @@ const GoogleMapsInsideProvider: React.FC<{
             onClick={() => setShowTraffic((v) => !v)}
             title={showTraffic ? 'Скрыть пробки' : 'Показать пробки'}
             aria-label="Слой пробок"
-            className={`grid place-items-center w-10 h-10 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md transition-colors ${
-              showTraffic ? 'text-[#35d66b]' : 'text-[var(--ico2)] hover:text-[var(--text)]'
+            className={`grid place-items-center w-11 h-11 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md transition-colors ${
+              showTraffic ? 'text-[var(--ok)]' : 'text-[var(--ico2)] hover:text-[var(--text)]'
             }`}
           >
             <TrafficCone className="w-5 h-5" />
@@ -1442,7 +1472,7 @@ const GoogleMapsInsideProvider: React.FC<{
           onClick={handleRecenter}
           title="Центрировать на автомобиле"
           aria-label="Центрировать карту на текущем положении"
-          className={`grid place-items-center w-10 h-10 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md transition-colors ${
+          className={`grid place-items-center w-11 h-11 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md transition-colors ${
             followCar ? 'text-[var(--blue)]' : 'text-[var(--ico2)] hover:text-[var(--text)]'
           }`}
         >
@@ -1477,10 +1507,11 @@ const GoogleMapsInsideProvider: React.FC<{
 const OsmPlaceSearchBox: React.FC<{
   activeLat: number;
   activeLon: number;
+  speedKmh?: number;
   orsApiKey?: string;
   onSelectPlace: (target: RouteTarget) => void;
   onClose: () => void;
-}> = ({ activeLat, activeLon, orsApiKey, onSelectPlace, onClose }) => {
+}> = ({ activeLat, activeLon, speedKmh = 0, orsApiKey, onSelectPlace, onClose }) => {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<OsmPlaceResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -1507,17 +1538,26 @@ const OsmPlaceSearchBox: React.FC<{
   }, [query, activeLat, activeLon, orsApiKey]);
 
   return (
-    <div className="anim-popover absolute top-16 left-3.5 right-3.5 sm:w-80 sm:right-auto z-20 rounded-2xl bg-[var(--pbg)] border border-[var(--pbd)] shadow-2xl overflow-hidden">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-[var(--psep)]">
+    <div className="pointer-events-auto anim-popover w-full sm:w-80 rounded-2xl bg-[var(--pbg)] border border-[var(--pbd)] shadow-2xl overflow-hidden">
+      {speedKmh >= 10 && (
+        <div className="px-3.5 py-2 bg-[var(--warn)]/15 border-b border-[var(--warn)]/30 text-xs font-medium text-[var(--warn)]">
+          Ввод адреса во время движения небезопасен
+        </div>
+      )}
+      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-[var(--psep)]">
         <Search className="w-4 h-4 text-[var(--muted)] shrink-0" />
         <input
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Куда едем? Поиск в OpenStreetMap…"
-          className="flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--muted)]"
+          className="flex-1 min-h-[38px] bg-transparent text-sm outline-none placeholder:text-[var(--muted)]"
         />
-        <button onClick={onClose} aria-label="Закрыть поиск" className="p-1 rounded-lg hover:bg-[var(--panel2)]">
+        <button
+          onClick={onClose}
+          aria-label="Закрыть поиск"
+          className="min-w-[44px] min-h-[44px] -mr-1.5 grid place-items-center rounded-xl hover:bg-[var(--panel2)]"
+        >
           <X className="w-4 h-4" />
         </button>
       </div>
@@ -1541,7 +1581,7 @@ const OsmPlaceSearchBox: React.FC<{
                 className="w-full text-left px-3.5 py-2.5 text-xs md:text-sm hover:bg-[var(--panel2)] transition-colors"
               >
                 <span className="block font-medium truncate">{r.name}</span>
-                {r.address && <span className="block text-[0.6875rem] text-[var(--muted)] truncate">{r.address}</span>}
+                {r.address && <span className="block text-xs text-[var(--muted)] truncate">{r.address}</span>}
               </button>
             </li>
           ))}
@@ -1609,6 +1649,7 @@ const OfflineLeafletShell: React.FC<{
   const [searchOpen, setSearchOpen] = useState(false);
   const [destination, setDestination] = useState<RouteTarget | null>(null);
   const [routeSummary, setRouteSummary] = useState<RouteSummary | null>(null);
+  const [routeError, setRouteError] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [editingDraft, setEditingDraft] = useState<MapShortcut | null>(null);
   const [editingIsNew, setEditingIsNew] = useState(false);
@@ -1728,6 +1769,7 @@ const OfflineLeafletShell: React.FC<{
           orsApiKey={mapSettings.osmOrsApiKey}
           expanded={expanded}
           onRouteSummary={setRouteSummary}
+          onRouteError={setRouteError}
           onPickLocation={handlePicked}
         />
       ) : useOpenFreeVector ? (
@@ -1748,6 +1790,7 @@ const OfflineLeafletShell: React.FC<{
           orsApiKey={mapSettings.osmOrsApiKey}
           expanded={expanded}
           onRouteSummary={setRouteSummary}
+          onRouteError={setRouteError}
           onPickLocation={handlePicked}
           onFallbackToRaster={onFallbackToRaster}
         />
@@ -1769,140 +1812,147 @@ const OfflineLeafletShell: React.FC<{
           offlinePreferCache={isOfflineActive}
           onSwitchOnline={onSwitchOnline}
           onRouteSummary={setRouteSummary}
+          onRouteError={setRouteError}
           onPickLocation={handlePicked}
         />
       )}
 
-      <div className="anim-slide-down anim-delay-1 absolute top-3.5 left-3.5 z-10 flex items-center gap-2 flex-wrap max-w-[calc(100%-275px)]">
-        <div className="flex items-center gap-2 bg-[var(--float)] h-10 px-3.5 rounded-xl border border-[var(--bd)]/50 shadow-sm">
-          <MapPin className="w-4 h-4 text-[#ff514d] shrink-0" />
-          <span className="text-sm md:text-base font-medium truncate max-w-[140px]">{city.n}</span>
-          {gpsPos?.live && (
-            <span className="text-xs text-[var(--muted)] tabular-nums flex items-center gap-1 whitespace-nowrap shrink-0">
-              <Navigation className="w-3 h-3 text-[var(--blue)] shrink-0" />
-              {Math.round(speedKmh)} км/ч
-            </span>
+      <div className="anim-slide-down anim-delay-1 absolute top-3.5 left-3.5 right-3.5 z-20 flex flex-col items-start gap-2 pointer-events-none">
+        <div className="pointer-events-auto flex items-center gap-2 flex-wrap max-w-[calc(100%-112px)]">
+          <div className="flex items-center gap-2 bg-[var(--float)] min-h-[44px] px-3.5 rounded-xl border border-[var(--bd)]/50 shadow-sm">
+            <MapPin className="w-4 h-4 text-[#ff514d] shrink-0" />
+            <span className="text-sm md:text-base font-medium truncate max-w-[140px]">{city.n}</span>
+            {gpsPos?.live && (
+              <span className="text-xs text-[var(--muted)] tabular-nums flex items-center gap-1 whitespace-nowrap shrink-0">
+                <Navigation className="w-3 h-3 text-[var(--blue)] shrink-0" />
+                {Math.round(speedKmh)} км/ч
+              </span>
+            )}
+          </div>
+
+          {(isOfflineActive || offlineTilesCount > 0) && (
+            <div
+              title={
+                offlineArchive
+                  ? `Офлайн-файл: ${offlineArchive.meta.name}`
+                  : offlineCacheMeta
+                  ? `В кэше ${offlineTilesCount} тайлов (${offlineCacheMeta.radiusKm} км)`
+                  : `В офлайн-кэше ${offlineTilesCount} тайлов`
+              }
+              className={`hidden sm:flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border shadow-sm text-xs font-medium ${
+                isOfflineActive
+                  ? 'bg-[var(--fl2)] border-[var(--ok)]/50 text-[var(--ok)]'
+                  : 'bg-[var(--fl2)] border-[var(--bd)]/50 text-[var(--muted)]'
+              }`}
+            >
+              <HardDrive className="w-3.5 h-3.5 shrink-0" />
+              <span>{offlineArchive && isOfflineActive ? 'Офлайн-карта' : `Кэш ${offlineTilesCount}`}</span>
+              {isOfflineActive && isOnline && onSwitchOnline && (
+                <button
+                  type="button"
+                  onClick={onSwitchOnline}
+                  title="Переключиться обратно на онлайн-карту 3D"
+                  className="ml-1 min-h-[36px] px-2.5 py-1 rounded-lg bg-[var(--blue)] text-[var(--onb)] text-xs font-semibold hover:opacity-90"
+                >
+                  Онлайн
+                </button>
+              )}
+            </div>
+          )}
+
+          {!pickingOnMap && (
+            <button
+              onClick={() => setSearchOpen((v) => !v)}
+              title="Найти место и построить маршрут"
+              aria-label="Поиск маршрута"
+              className={`flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-[var(--bd)]/50 shadow-sm text-xs md:text-sm font-medium transition-colors ${
+                searchOpen || destination
+                  ? 'bg-[var(--blue)] text-[var(--onb)]'
+                  : 'bg-[var(--fl2)] text-[var(--text)] hover:opacity-90'
+              }`}
+            >
+              <Search className="w-4 h-4" />
+              <span className="hidden sm:inline">Маршрут</span>
+            </button>
           )}
         </div>
 
-        {(isOfflineActive || offlineTilesCount > 0) && (
-          <div
-            title={
-              offlineArchive
-                ? `Офлайн-файл: ${offlineArchive.meta.name}`
-                : offlineCacheMeta
-                ? `В кэше ${offlineTilesCount} тайлов (${offlineCacheMeta.radiusKm} км)`
-                : `В офлайн-кэше ${offlineTilesCount} тайлов`
-            }
-            className={`hidden sm:flex items-center gap-1.5 h-10 px-3 rounded-xl border shadow-sm text-xs font-medium ${
-              isOfflineActive
-                ? 'bg-[var(--fl2)] border-[#35d66b]/50 text-[#35d66b]'
-                : 'bg-[var(--fl2)] border-[var(--bd)]/50 text-[var(--muted)]'
-            }`}
-          >
-            <HardDrive className="w-3.5 h-3.5 shrink-0" />
-            <span>{offlineArchive && isOfflineActive ? 'Офлайн-карта' : `Кэш ${offlineTilesCount}`}</span>
-            {isOfflineActive && isOnline && onSwitchOnline && (
-              <button
-                type="button"
-                onClick={onSwitchOnline}
-                title="Переключиться обратно на онлайн-карту 3D"
-                className="ml-1 px-1.5 py-0.5 rounded-md bg-[var(--blue)] text-[var(--onb)] text-[11px] font-semibold hover:opacity-90"
-              >
-                Онлайн
-              </button>
-            )}
+        {pickingOnMap && editingDraft && (
+          <div className="pointer-events-auto anim-popover flex items-center gap-2.5 bg-[var(--blue)] text-[var(--onb)] px-3.5 py-2 rounded-xl shadow-xl max-w-full">
+            <Crosshair className="w-4 h-4 shrink-0" />
+            <span className="text-xs md:text-sm font-medium">
+              Нажмите на карту, чтобы выбрать точку для «{editingDraft.label}»
+            </span>
+            <button
+              type="button"
+              onClick={() => setPickingOnMap(false)}
+              className="ml-auto min-h-[44px] px-3 rounded-lg bg-black/20 text-xs font-semibold hover:bg-black/30"
+            >
+              Отмена
+            </button>
           </div>
         )}
 
-        {!pickingOnMap && (
-          <button
-            onClick={() => setSearchOpen((v) => !v)}
-            title="Найти место и построить маршрут"
-            aria-label="Поиск маршрута"
-            className={`flex items-center gap-1.5 h-10 px-3 rounded-xl border border-[var(--bd)]/50 shadow-sm text-xs md:text-sm font-medium transition-colors ${
-              searchOpen || destination
-                ? 'bg-[var(--blue)] text-[var(--onb)]'
-                : 'bg-[var(--fl2)] text-[var(--text)] hover:opacity-90'
-            }`}
-          >
-            <Search className="w-4 h-4" />
-            <span className="hidden sm:inline">Маршрут</span>
-          </button>
+        {searchOpen && !pickingOnMap && (
+          <OsmPlaceSearchBox
+            activeLat={activeLat}
+            activeLon={activeLon}
+            speedKmh={speedKmh}
+            orsApiKey={mapSettings.osmOrsApiKey}
+            onSelectPlace={(target) => {
+              setDestination(target);
+              setFollowCar(false);
+            }}
+            onClose={() => setSearchOpen(false)}
+          />
+        )}
+
+        {destination && !pickingOnMap && (
+          <div className="pointer-events-auto anim-popover flex items-center gap-2 bg-[var(--pbg)] px-3.5 py-2 rounded-xl border border-[var(--pbd)] shadow-lg max-w-[min(360px,100%)]">
+            <Route className="w-4 h-4 text-[var(--blue)] shrink-0" />
+            <div className="min-w-0 flex-1">
+              <b className="block text-xs font-semibold truncate">{destination.name}</b>
+              <span className="block text-xs text-[var(--muted)] tabular-nums">
+                {routeSummary
+                  ? `${(routeSummary.distanceMeters / 1000).toFixed(1)} км · ${Math.max(1, Math.round(routeSummary.durationMillis / 60000))} мин`
+                  : routeError
+                  ? `${routeError} (~${(haversineMeters(activeLat, activeLon, destination.lat, destination.lng) / 1000).toFixed(1)} км)`
+                  : `~${(haversineMeters(activeLat, activeLon, destination.lat, destination.lng) / 1000).toFixed(1)} км (по прямой)`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const res = launchQuickMapApp(mapSettings, {
+                  lat: destination.lat,
+                  lon: destination.lng,
+                  label: destination.name,
+                });
+                if (res.message) onToast?.(res.message, { sev: res.ok ? 'info' : 'warn' });
+              }}
+              title={`Открыть в ${getQuickMapOption(mapSettings.quickMapApp).label}`}
+              aria-label={`Открыть в ${getQuickMapOption(mapSettings.quickMapApp).label}`}
+              className="flex items-center gap-1 min-h-[44px] px-2.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-semibold shrink-0 hover:opacity-90"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>{getQuickMapOption(mapSettings.quickMapApp).shortLabel}</span>
+            </button>
+            <button
+              onClick={() => {
+                setDestination(null);
+                setRouteSummary(null);
+                setRouteError(null);
+                setFollowCar(true);
+                setRecenterSignal((n) => n + 1);
+              }}
+              aria-label="Сбросить маршрут"
+              className="min-w-[44px] min-h-[44px] -mr-1.5 grid place-items-center rounded-xl hover:bg-[var(--panel2)] text-[var(--muted)] hover:text-[var(--text)]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         )}
       </div>
-
-      {pickingOnMap && editingDraft && (
-        <div className="anim-popover absolute top-16 left-3.5 right-3.5 sm:right-auto z-20 flex items-center gap-2.5 bg-[var(--blue)] text-[var(--onb)] px-3.5 py-2.5 rounded-xl shadow-xl">
-          <Crosshair className="w-4 h-4 shrink-0" />
-          <span className="text-xs md:text-sm font-medium">
-            Нажмите на карту, чтобы выбрать точку для «{editingDraft.label}»
-          </span>
-          <button
-            type="button"
-            onClick={() => setPickingOnMap(false)}
-            className="ml-auto px-2.5 py-1 rounded-lg bg-black/20 text-xs font-semibold hover:bg-black/30"
-          >
-            Отмена
-          </button>
-        </div>
-      )}
-
-      {searchOpen && !pickingOnMap && (
-        <OsmPlaceSearchBox
-          activeLat={activeLat}
-          activeLon={activeLon}
-          orsApiKey={mapSettings.osmOrsApiKey}
-          onSelectPlace={(target) => {
-            setDestination(target);
-            setFollowCar(false);
-          }}
-          onClose={() => setSearchOpen(false)}
-        />
-      )}
-
-      {destination && !pickingOnMap && (
-        <div className="anim-popover absolute top-16 left-3.5 z-10 flex items-center gap-2.5 bg-[var(--pbg)] px-3.5 py-2 rounded-xl border border-[var(--pbd)] shadow-lg max-w-[330px]">
-          <Route className="w-4 h-4 text-[var(--blue)] shrink-0" />
-          <div className="min-w-0 flex-1">
-            <b className="block text-xs font-semibold truncate">{destination.name}</b>
-            <span className="block text-[0.6875rem] text-[var(--muted)] tabular-nums">
-              {routeSummary
-                ? `${(routeSummary.distanceMeters / 1000).toFixed(1)} км · ${Math.max(1, Math.round(routeSummary.durationMillis / 60000))} мин`
-                : `~${(haversineMeters(activeLat, activeLon, destination.lat, destination.lng) / 1000).toFixed(1)} км (по прямой)`}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              const res = launchQuickMapApp(mapSettings, {
-                lat: destination.lat,
-                lon: destination.lng,
-                label: destination.name,
-              });
-              if (res.message) onToast?.(res.message, { sev: res.ok ? 'info' : 'warn' });
-            }}
-            title={`Открыть в ${getQuickMapOption(mapSettings.quickMapApp).label}`}
-            aria-label={`Открыть в ${getQuickMapOption(mapSettings.quickMapApp).label}`}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--blue)] text-[var(--onb)] text-[0.6875rem] font-semibold shrink-0 hover:opacity-90"
-          >
-            <ExternalLink className="w-3 h-3" />
-            <span>{getQuickMapOption(mapSettings.quickMapApp).shortLabel}</span>
-          </button>
-          <button
-            onClick={() => {
-              setDestination(null);
-              setRouteSummary(null);
-              setFollowCar(true);
-              setRecenterSignal((n) => n + 1);
-            }}
-            aria-label="Сбросить маршрут"
-            className="p-1 rounded-lg hover:bg-[var(--panel2)] text-[var(--muted)] hover:text-[var(--text)]"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
 
       {!pickingOnMap && (
         <MapShortcutsStrip
@@ -1927,7 +1977,7 @@ const OfflineLeafletShell: React.FC<{
             onClick={() => setZoomRequest((prev) => ({ seq: (prev?.seq ?? 0) + 1, delta: 1 }))}
             title="Приблизить карту"
             aria-label="Приблизить карту"
-            className="grid place-items-center w-10 h-10 text-[var(--ico2)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50 active:scale-95 transition-colors border-b border-[var(--bd)]/40"
+            className="grid place-items-center w-11 h-11 text-[var(--ico2)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50 active:scale-95 transition-colors border-b border-[var(--bd)]/40"
           >
             <Plus className="w-5 h-5" />
           </button>
@@ -1936,7 +1986,7 @@ const OfflineLeafletShell: React.FC<{
             onClick={() => setZoomRequest((prev) => ({ seq: (prev?.seq ?? 0) + 1, delta: -1 }))}
             title="Отдалить карту"
             aria-label="Отдалить карту"
-            className="grid place-items-center w-10 h-10 text-[var(--ico2)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50 active:scale-95 transition-colors"
+            className="grid place-items-center w-11 h-11 text-[var(--ico2)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/50 active:scale-95 transition-colors"
           >
             <Minus className="w-5 h-5" />
           </button>
@@ -1949,7 +1999,7 @@ const OfflineLeafletShell: React.FC<{
           }}
           title="Центрировать на автомобиле"
           aria-label="Центрировать карту на текущем положении"
-          className={`grid place-items-center w-10 h-10 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md transition-colors ${
+          className={`grid place-items-center w-11 h-11 rounded-xl bg-[var(--fl2)] border border-[var(--bd)]/50 shadow-md transition-colors ${
             followCar ? 'text-[var(--blue)]' : 'text-[var(--ico2)] hover:text-[var(--text)]'
           }`}
         >
@@ -2149,7 +2199,7 @@ export const MapPanel: React.FC<MapPanelProps> = ({
             onClick={handleToggleView3D}
             aria-label={view3D ? 'Переключить на 2D-карту' : 'Переключить на 3D-перспективу'}
             title={view3D ? 'Режим 3D-перспективы (нажмите для 2D)' : 'Плоский 2D-режим (нажмите для 3D)'}
-            className={`flex items-center justify-center px-3 h-10 rounded-xl border border-[var(--bd)]/50 bg-[var(--fl2)] shadow-sm text-xs font-bold tracking-wide transition-colors hover:opacity-90 ${
+            className={`flex items-center justify-center px-3 min-w-[44px] h-11 rounded-xl border border-[var(--bd)]/50 bg-[var(--fl2)] shadow-sm text-xs font-bold tracking-wide transition-colors hover:opacity-90 ${
               view3D ? 'text-[var(--blue)]' : 'text-[var(--muted)] hover:text-[var(--text)]'
             }`}
           >
@@ -2162,7 +2212,7 @@ export const MapPanel: React.FC<MapPanelProps> = ({
           onClick={onToggleExpand}
           aria-label={expanded ? 'Свернуть карту' : 'Развернуть карту на всю ширину'}
           title={expanded ? 'Свернуть карту' : 'На всю ширину экрана'}
-          className={`grid place-items-center w-10 h-10 rounded-xl border border-[var(--bd)]/50 shadow-sm transition-colors ${
+          className={`grid place-items-center w-11 h-11 rounded-xl border border-[var(--bd)]/50 shadow-sm transition-colors ${
             expanded
               ? 'bg-[var(--blue)] text-[var(--onb)]'
               : 'bg-[var(--fl2)] text-[var(--text)] hover:opacity-90'

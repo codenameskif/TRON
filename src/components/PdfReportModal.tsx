@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bluetooth,
@@ -45,13 +45,17 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const latestInputRef = useRef({ prefs, trip });
+  latestInputRef.current = { prefs, trip };
+
   const buildReport = useCallback(async () => {
     setBuilding(true);
     setError(null);
     try {
+      const { prefs: curPrefs, trip: curTrip } = latestInputRef.current;
       const next = await generateVehiclePdfReport({
-        prefs,
-        trip,
+        prefs: curPrefs,
+        trip: curTrip,
         obd: obdManager.state,
       });
       setReport(next);
@@ -62,7 +66,7 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
     } finally {
       setBuilding(false);
     }
-  }, [prefs, trip, onToast]);
+  }, [onToast]);
 
   useEffect(() => {
     if (!open) return;
@@ -92,23 +96,23 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
   const statusTone =
     summary?.status === 'ok'
       ? {
-          bg: 'bg-[#35d66b]/12',
-          border: 'border-[#35d66b]/35',
-          text: 'text-[#35d66b]',
+          bg: 'bg-[var(--ok)]/12',
+          border: 'border-[var(--ok)]/35',
+          text: 'text-[var(--ok)]',
           Icon: CheckCircle2,
         }
       : summary?.status === 'warn'
       ? {
-          bg: 'bg-[#f5a623]/12',
-          border: 'border-[#f5a623]/35',
-          text: 'text-[#f5a623]',
+          bg: 'bg-[var(--warn)]/12',
+          border: 'border-[var(--warn)]/35',
+          text: 'text-[var(--warn)]',
           Icon: AlertTriangle,
         }
       : summary?.status === 'bad'
       ? {
-          bg: 'bg-[#ff5a5f]/12',
-          border: 'border-[#ff5a5f]/35',
-          text: 'text-[#ff5a5f]',
+          bg: 'bg-[var(--bad)]/12',
+          border: 'border-[var(--bad)]/35',
+          text: 'text-[var(--bad)]',
           Icon: ShieldAlert,
         }
       : {
@@ -180,7 +184,7 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
               disabled={building}
               title="Обновить данные из obdManager"
               aria-label="Обновить данные отчёта"
-              className="grid place-items-center w-9 h-9 rounded-xl bg-[var(--panel2)] hover:opacity-80 disabled:opacity-50"
+              className="grid place-items-center w-11 h-11 rounded-xl bg-[var(--panel2)] hover:opacity-80 disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${building ? 'animate-spin text-[var(--blue)]' : ''}`} />
             </button>
@@ -188,9 +192,9 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Закрыть окно PDF-отчёта"
-              className="grid place-items-center w-9 h-9 rounded-xl bg-[var(--panel2)] hover:opacity-80"
+              className="grid place-items-center w-11 h-11 rounded-xl bg-[var(--panel2)] hover:opacity-80"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
         </div>
@@ -202,12 +206,12 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
             <span className="text-sm">Формирую PDF-отчёт с данными OBD-II…</span>
           </div>
         ) : error ? (
-          <div className="p-4 rounded-2xl bg-[#ff5a5f]/15 border border-[#ff5a5f]/35 text-sm text-[#ff8286] space-y-3">
+          <div className="p-4 rounded-2xl bg-[var(--bad)]/15 border border-[var(--bad)]/35 text-sm text-[var(--bad)] space-y-3">
             <p>{error}</p>
             <button
               type="button"
               onClick={buildReport}
-              className="px-3.5 py-2 rounded-xl bg-[#ff5a5f] text-white text-xs font-semibold"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--bad)] text-white text-xs font-semibold"
             >
               Повторить
             </button>
@@ -224,7 +228,7 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
                       {summary.statusLabel}
                     </b>
                   </div>
-                  <span className="px-2 py-0.5 rounded-md bg-[var(--panel)]/80 text-[0.6875rem] text-[var(--muted)] shrink-0">
+                  <span className="px-2 py-0.5 rounded-md bg-[var(--panel)]/80 text-xs text-[var(--muted)] shrink-0">
                     {summary.connectionLabel}
                   </span>
                 </div>
@@ -235,7 +239,7 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
                     <button
                       type="button"
                       onClick={() => obdManager.start(prefs.obd ? 'known' : 'new')}
-                      className="px-3 py-1.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium flex items-center gap-1.5"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium flex items-center gap-1.5"
                     >
                       <Bluetooth className="w-3.5 h-3.5" />
                       Подключить OBD
@@ -247,33 +251,33 @@ export const PdfReportModal: React.FC<PdfReportModalProps> = ({
               {/* Quick Snapshot Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <div className="p-3 rounded-2xl bg-[var(--panel2)]">
-                  <span className="text-[0.6875rem] text-[var(--muted)] block">Авто / VIN</span>
+                  <span className="text-xs text-[var(--muted)] block">Авто / VIN</span>
                   <b className="text-xs sm:text-sm font-semibold block truncate mt-0.5">{summary.vehicleName}</b>
-                  <span className="text-[0.6875rem] font-mono text-[var(--muted)] block truncate">
+                  <span className="text-xs font-mono text-[var(--muted)] block truncate">
                     {summary.vin}
                   </span>
                 </div>
 
                 <div className="p-3 rounded-2xl bg-[var(--panel2)]">
-                  <span className="text-[0.6875rem] text-[var(--muted)] block">Бортсеть · ОЖ</span>
+                  <span className="text-xs text-[var(--muted)] block">Бортсеть · ОЖ</span>
                   <b className="text-sm sm:text-base font-bold tabular-nums block mt-0.5">
                     {summary.voltage !== null ? `${summary.voltage.toFixed(1)} В` : '—'}
                     {' · '}
                     {summary.coolantC !== null ? `${Math.round(convTemp(summary.coolantC, tu))}${tuLbl}` : '—'}
                   </b>
-                  <span className="text-[0.6875rem] text-[var(--muted)] block">
+                  <span className="text-xs text-[var(--muted)] block">
                     Топливо: {summary.fuelPct !== null ? `${Math.round(summary.fuelPct)}%` : '—'}
                   </span>
                 </div>
 
                 <div className="p-3 rounded-2xl bg-[var(--panel2)] col-span-2 sm:col-span-1">
-                  <span className="text-[0.6875rem] text-[var(--muted)] block">Диагностика ЭБУ</span>
+                  <span className="text-xs text-[var(--muted)] block">Диагностика ЭБУ</span>
                   <b className="text-sm sm:text-base font-bold tabular-nums block mt-0.5">
                     PID: {summary.collectedPidCount} · DTC: {summary.dtcCount}
                   </b>
                   <span
-                    className={`text-[0.6875rem] font-medium block ${
-                      summary.milOn ? 'text-[#ff5a5f]' : 'text-[var(--muted)]'
+                    className={`text-xs font-medium block ${
+                      summary.milOn ? 'text-[var(--bad)]' : 'text-[var(--muted)]'
                     }`}
                   >
                     MIL: {obd.mil ? (obd.mil.on ? 'Горит' : 'Не горит') : 'Нет данных'}

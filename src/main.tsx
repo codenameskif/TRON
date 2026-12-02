@@ -16,4 +16,20 @@ console.error = (...args: unknown[]) => {
   }
 };
 
+// Ignore benign Chromium ResizeObserver loop notifications triggered during map/canvas layout transitions
+window.addEventListener(
+  'error',
+  (event) => {
+    const msg = event.message || '';
+    if (
+      msg.includes('ResizeObserver loop completed with undelivered notifications') ||
+      msg.includes('ResizeObserver loop limit exceeded')
+    ) {
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    }
+  },
+  true
+);
+
 createRoot(document.getElementById('root')!).render(<App />);

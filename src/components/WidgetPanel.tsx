@@ -106,9 +106,9 @@ function narc(f: number, r: number, f0 = 0): string {
 }
 
 function speedTag(spd: number): { cls: string; text: string } {
-  if (spd >= 110) return { cls: 'bg-[rgba(255,90,95,0.18)] text-[#ff5a5f]', text: 'Высокая' };
-  if (spd >= 60) return { cls: 'bg-[rgba(245,166,35,0.18)] text-[#f5a623]', text: 'Средняя' };
-  return { cls: 'bg-[rgba(76,195,111,0.18)] text-[#4cc36f]', text: 'Норма' };
+  if (spd >= 110) return { cls: 'bg-[var(--bad)]/15 text-[var(--bad)]', text: 'Высокая' };
+  if (spd >= 60) return { cls: 'bg-[var(--warn)]/15 text-[var(--warn)]', text: 'Средняя' };
+  return { cls: 'bg-[var(--ok)]/15 text-[var(--ok)]', text: 'Норма' };
 }
 
 const AreaSpark: React.FC<{ data: number[]; className?: string }> = ({ data, className }) => {
@@ -1023,9 +1023,9 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
           <svg viewBox="0 0 200 135" className="flex-1 min-h-0 w-full" role="img" aria-label="Скорость">
             <defs>
               <linearGradient id="speed-arc-gg" gradientUnits="userSpaceOnUse" x1="25" y1="0" x2="175" y2="0">
-                <stop offset="0" stopColor="#4cc36f" />
-                <stop offset="0.5" stopColor="#f5a623" />
-                <stop offset="1" stopColor="#ff5a5f" />
+                <stop offset="0" stopColor="var(--ok)" />
+                <stop offset="0.5" stopColor="var(--warn)" />
+                <stop offset="1" stopColor="var(--bad)" />
               </linearGradient>
             </defs>
             <path d="M25 115A75 75 0 0 1 175 115" fill="none" stroke="var(--track)" strokeWidth="10" strokeLinecap="round" />
@@ -1077,9 +1077,9 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
         <svg viewBox="0 0 200 175" className="flex-1 min-h-0 w-full overflow-visible" role="img" aria-label="Спидометр">
           <defs>
             <linearGradient id="speed-classic-gg" gradientUnits="userSpaceOnUse" x1="15" y1="0" x2="185" y2="0">
-              <stop offset="0" stopColor="#4cc36f" />
-              <stop offset="0.5" stopColor="#f5a623" />
-              <stop offset="1" stopColor="#ff5a5f" />
+              <stop offset="0" stopColor="var(--ok)" />
+              <stop offset="0.5" stopColor="var(--warn)" />
+              <stop offset="1" stopColor="var(--bad)" />
             </linearGradient>
           </defs>
           <path d={sarc(SMAX)} fill="none" stroke="var(--track)" strokeWidth="8" strokeLinecap="round" />
@@ -1101,7 +1101,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   y1={y0}
                   x2={x1}
                   y2={y1}
-                  stroke={v >= 200 ? '#ff5a5f' : major ? 'var(--text)' : 'var(--muted)'}
+                  stroke={v >= 200 ? 'var(--bad)' : major ? 'var(--text)' : 'var(--muted)'}
                   strokeWidth={major ? 2 : 1}
                   strokeLinecap="round"
                 />
@@ -1141,12 +1141,15 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
         <div className="flex-1 min-h-0 flex flex-col gap-1.5">
           {renderHeader('Обороты')}
           <div className="flex-1 flex flex-col items-center justify-center gap-1">
-            <b className={`text-6xl md:text-7xl font-semibold leading-none tabular-nums ${redline ? 'text-[#ff5a5f]' : ''}`}>
+            <b className={`text-6xl md:text-7xl font-semibold leading-none tabular-nums ${redline ? 'text-[var(--bad)]' : ''}`}>
               {hasRpm ? rpm.toLocaleString('ru-RU') : '—'}
             </b>
             <small className="text-lg text-[var(--muted)]">об/мин</small>
             {!obd.tx && !obd.demo && (
-              <button onClick={onOpenTelemetry} className="text-xs text-[var(--blue)] hover:underline mt-2">
+              <button
+                onClick={onOpenTelemetry}
+                className="min-h-[44px] px-3 rounded-xl text-xs font-medium text-[var(--blue)] hover:bg-[var(--panel2)] mt-1 transition-colors"
+              >
                 Подключить OBD-II
               </button>
             )}
@@ -1156,7 +1159,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               className="block h-full rounded-full"
               style={{
                 width: `${(pct * 100).toFixed(2)}%`,
-                background: redline ? '#ff5a5f' : 'var(--green)',
+                background: redline ? 'var(--bad)' : 'var(--green)',
               }}
             />
           </div>
@@ -1180,7 +1183,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
         {!obd.tx && !obd.demo && (
           <button
             onClick={onOpenTelemetry}
-            className="absolute top-1 right-1 text-[0.6875rem] px-2 py-0.5 rounded-md bg-[var(--panel2)] text-[var(--muted)] hover:text-[var(--blue)]"
+            className="absolute top-0 right-0 min-h-[44px] px-3 flex items-center text-xs font-medium rounded-xl bg-[var(--panel2)] text-[var(--muted)] hover:text-[var(--blue)]"
           >
             OBD-II
           </button>
@@ -1206,7 +1209,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
       <button
         onClick={onResetTrip}
         aria-label="Сбросить поездку"
-        className="flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--text)] px-2 py-1 rounded-lg bg-[var(--panel2)]"
+        className="min-h-[40px] flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--text)] px-2.5 py-1 rounded-xl bg-[var(--panel2)]"
       >
         <RotateCcw className="w-3.5 h-3.5" />
         Сброс
@@ -1226,11 +1229,11 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             </div>
             {hasFuelPrice && (
               <div className="text-right shrink-0">
-                <small className="block text-[0.6875rem] text-[var(--muted)]">За поездку</small>
+                <small className="block text-xs text-[var(--muted)]">За поездку</small>
                 <b className="block text-xl font-semibold tabular-nums leading-tight">
                   ~{(tripCost ?? 0).toLocaleString('ru-RU')} {curSym}
                 </b>
-                <small className="block text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                <small className="block text-xs text-[var(--muted)] tabular-nums">
                   {prefs.fuelPrice} {curSym}/л · {trip.fuelUsedL.toFixed(1)} л
                 </small>
               </div>
@@ -1240,7 +1243,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
               <div className="flex items-center justify-between gap-1">
                 <small className="text-xs text-[var(--muted)]">Расход</small>
-                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                <small className="text-xs text-[var(--muted)] tabular-nums">
                   {hasFuelPrice ? `${prefs.fuelPrice} ${curSym}/л` : ''}
                 </small>
               </div>
@@ -1248,7 +1251,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                 <b className="block text-2xl font-medium tabular-nums leading-tight">
                   {avgCons !== null ? `${avgCons.toFixed(1)} л/100` : '— л/100'}
                 </b>
-                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                <small className="text-xs text-[var(--muted)] tabular-nums">
                   потрачено {trip.fuelUsedL.toFixed(2)} л
                 </small>
               </div>
@@ -1256,7 +1259,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
               <div className="flex items-center justify-between gap-1">
                 <small className="text-xs text-[var(--muted)]">Осталось</small>
-                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                <small className="text-xs text-[var(--muted)] tabular-nums">
                   {rangeKm !== null ? `~${rangeKm} км` : `бак ${prefs.tankLiters} л`}
                 </small>
               </div>
@@ -1288,7 +1291,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
               <div className="flex items-center justify-between gap-1">
                 <small className="text-xs text-[var(--muted)]">Уровень · литры</small>
-                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">бак {prefs.tankLiters} л</small>
+                <small className="text-xs text-[var(--muted)] tabular-nums">бак {prefs.tankLiters} л</small>
               </div>
               <div>
                 <b className={`block text-2xl font-semibold tabular-nums leading-tight ${isFuelLow ? 'text-[var(--warm)]' : ''}`}>
@@ -1316,7 +1319,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   {avgCons !== null ? avgCons.toFixed(1) : '—'}{' '}
                   <small className="text-xs font-normal text-[var(--muted)]">л/100</small>
                 </b>
-                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                <small className="text-xs text-[var(--muted)] tabular-nums">
                   за поездку {trip.fuelUsedL.toFixed(2)} л
                 </small>
               </div>
@@ -1329,7 +1332,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   {hasFuelPrice ? prefs.fuelPrice : '—'}{' '}
                   <small className="text-xs font-normal text-[var(--muted)]">{curSym}/л</small>
                 </b>
-                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                <small className="text-xs text-[var(--muted)] tabular-nums">
                   {tripCost !== null ? `поездка ~${tripCost.toLocaleString('ru-RU')} ${curSym}` : 'укажите в обслуживании'}
                 </small>
               </div>
@@ -1342,7 +1345,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   {rangeKm !== null ? `~${rangeKm}` : '—'}{' '}
                   <small className="text-xs font-normal text-[var(--muted)]">км</small>
                 </b>
-                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                <small className="text-xs text-[var(--muted)] tabular-nums">
                   {tankCostLeft !== null
                     ? `в баке на ~${tankCostLeft.toLocaleString('ru-RU')} ${curSym}`
                     : `пройдено ${trip.distanceKm.toFixed(1)} км`}
@@ -1364,7 +1367,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               <b key={trip.distanceKm.toFixed(1)} className="anim-data-fade block text-2xl font-medium tabular-nums leading-tight">
                 {trip.distanceKm.toFixed(1)} км
               </b>
-              <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+              <small className="text-xs text-[var(--muted)] tabular-nums">
                 ср. {Math.round(avgSpd)} · макс. {Math.round(trip.maxSpeed)} км/ч
               </small>
             </div>
@@ -1374,14 +1377,14 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             <small className="text-xs text-[var(--muted)]">Время · простой</small>
             <div>
               <b className="block text-2xl font-medium tabular-nums leading-tight">{fmtDuration(trip.durationSec)}</b>
-              <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">простой {fmtDuration(trip.idleSec)}</small>
+              <small className="text-xs text-[var(--muted)] tabular-nums">простой {fmtDuration(trip.idleSec)}</small>
             </div>
           </div>
 
           <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
             <div className="flex items-center justify-between gap-1">
               <small className="text-xs text-[var(--muted)]">Расход · цена</small>
-              <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+              <small className="text-xs text-[var(--muted)] tabular-nums">
                 {hasFuelPrice ? `${prefs.fuelPrice} ${curSym}/л` : ''}
               </small>
             </div>
@@ -1389,7 +1392,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               <b className="block text-2xl font-medium tabular-nums leading-tight">
                 {avgCons !== null ? `${avgCons.toFixed(1)} л/100` : '— л/100'}
               </b>
-              <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+              <small className="text-xs text-[var(--muted)] tabular-nums">
                 {trip.fuelUsedL.toFixed(2)} л{tripCost !== null ? ` · ~${tripCost.toLocaleString('ru-RU')} ${curSym}` : ''}
               </small>
             </div>
@@ -1398,7 +1401,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
           <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
             <div className="flex items-center justify-between gap-1">
               <small className="text-xs text-[var(--muted)]">Осталось</small>
-              <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+              <small className="text-xs text-[var(--muted)] tabular-nums">
                 {rangeKm !== null ? `~${rangeKm} км` : `бак ${prefs.tankLiters} л`}
               </small>
             </div>
@@ -1454,7 +1457,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
           type="button"
           onClick={onOpenPdfReport}
           title="PDF-отчёт о состоянии авто"
-          className="flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--blue)] px-2 py-1 rounded-lg bg-[var(--panel2)] transition-colors"
+          className="min-h-[40px] flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--blue)] px-2.5 py-1 rounded-xl bg-[var(--panel2)] transition-colors"
         >
           <FileText className="w-3.5 h-3.5" />
           PDF
@@ -1538,7 +1541,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
         type="button"
         onClick={onOpenPdfReport}
         title="PDF-отчёт о состоянии авто"
-        className="flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--blue)] px-2 py-1 rounded-lg bg-[var(--panel2)] transition-colors"
+        className="min-h-[40px] flex items-center gap-1 text-xs text-[var(--muted)] hover:text-[var(--blue)] px-2.5 py-1 rounded-xl bg-[var(--panel2)] transition-colors"
       >
         <FileText className="w-3.5 h-3.5" />
         PDF
@@ -1613,7 +1616,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
 
   const renderEco = () => {
     const scorePct = Math.max(0, Math.min(1, ecoStats.score / 100));
-    const barColor = (val: number) => (val >= 80 ? '#35d66b' : val >= 60 ? '#f5a623' : '#ff5a5f');
+    const barColor = (val: number) => (val >= 80 ? 'var(--ok)' : val >= 60 ? 'var(--warn)' : 'var(--bad)');
     const ecoActions = (
       <div className="flex items-center gap-1.5">
         <span
@@ -1623,11 +1626,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             color: ecoStats.statusColor,
             backgroundColor:
               ecoStats.hasData
-                ? ecoStats.score >= 75
-                  ? 'rgba(53,214,107,0.16)'
-                  : ecoStats.score >= 55
-                  ? 'rgba(245,166,35,0.16)'
-                  : 'rgba(255,90,95,0.16)'
+                ? `color-mix(in srgb, ${ecoStats.statusColor} 15%, transparent)`
                 : 'var(--panel2)',
           }}
         >
@@ -1642,9 +1641,9 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             }}
             aria-label="Сбросить эко-рейтинг"
             title="Сбросить статистику поездки"
-            className="grid place-items-center w-7 h-7 rounded-lg bg-[var(--panel2)] text-[var(--muted)] hover:text-[var(--text)] transition"
+            className="grid place-items-center w-10 h-10 rounded-xl bg-[var(--panel2)] text-[var(--muted)] hover:text-[var(--text)] transition"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-4 h-4" />
           </button>
         )}
       </div>
@@ -1800,10 +1799,10 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
     const gRatio = Math.max(0, Math.min(100, 50 + (ecoStats.currentAccelMs2 / 3.5) * 50));
     const gColor =
       ecoStats.currentAccelMs2 < -2.6 || ecoStats.currentAccelMs2 > 2.5
-        ? '#ff5a5f'
+        ? 'var(--bad)'
         : ecoStats.currentAccelMs2 < -1.4 || ecoStats.currentAccelMs2 > 1.5
-        ? '#f5a623'
-        : '#35d66b';
+        ? 'var(--warn)'
+        : 'var(--ok)';
 
     return (
       <div className="flex-1 min-h-0 flex flex-col gap-1.5">
@@ -1813,9 +1812,9 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
           <svg viewBox="0 0 220 176" className="flex-1 min-h-0 w-full max-h-[195px]" role="img" aria-label="Эко-рейтинг вождения">
             <defs>
               <linearGradient id="eco-arc-grad" x1="0%" y1="100%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#ff5a5f" />
-                <stop offset="48%" stopColor="#f5a623" />
-                <stop offset="100%" stopColor="#35d66b" />
+                <stop offset="0%" stopColor="var(--bad)" />
+                <stop offset="48%" stopColor="var(--warn)" />
+                <stop offset="100%" stopColor="var(--ok)" />
               </linearGradient>
             </defs>
             <path d={arcPath(1)} fill="none" stroke="var(--track)" strokeWidth="13" strokeLinecap="round" />
@@ -1854,7 +1853,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
 
         {/* Live Smoothness / Acceleration-Braking Balance Strip */}
         <div className="px-3 py-2 rounded-xl bg-[var(--panel2)] space-y-1 shrink-0">
-          <div className="flex items-center justify-between text-[0.6875rem] text-[var(--muted)] tabular-nums">
+          <div className="flex items-center justify-between text-xs text-[var(--muted)] tabular-nums">
             <span>Тормож.</span>
             <span className="font-medium text-[var(--text)]">
               {ecoStats.currentAccelMs2 > 0.05 ? '+' : ''}
@@ -1901,7 +1900,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
         </div>
 
         {ecoStats.isLiveObd && (
-          <p className="text-[0.6875rem] text-[var(--muted)] text-center truncate shrink-0">{ecoStats.tip}</p>
+          <p className="text-xs text-[var(--muted)] text-center truncate shrink-0">{ecoStats.tip}</p>
         )}
       </div>
     );
@@ -2038,9 +2037,9 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(music.progressPct)}
-          className="py-2 cursor-pointer group"
+          className="min-h-[44px] flex items-center cursor-pointer group"
         >
-          <div className="relative h-1.5 group-hover:h-2 rounded-full bg-[var(--pgt)] transition-all">
+          <div className="w-full relative h-1.5 group-hover:h-2 rounded-full bg-[var(--pgt)] transition-all">
             <div
               className="h-full rounded-full bg-[var(--blue)] transition-[width] duration-150"
               style={{ width: `${music.progressPct.toFixed(1)}%` }}
@@ -2048,13 +2047,13 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             {music.duration > 0 && (
               <span
                 aria-hidden="true"
-                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow-md ring-2 ring-[var(--blue)]/60 transition-[left,transform] duration-150 group-hover:scale-125 pointer-events-none"
+                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white shadow-md ring-2 ring-[var(--blue)]/60 transition-[left,transform] duration-150 group-hover:scale-125 pointer-events-none"
                 style={{ left: `${Math.min(100, Math.max(0, music.progressPct)).toFixed(1)}%` }}
               />
             )}
           </div>
         </div>
-        <div className="flex justify-between text-[0.7rem] text-[var(--tt)] tabular-nums leading-none">
+        <div className="flex justify-between text-xs text-[var(--tt)] tabular-nums leading-none">
           <span>{fmtTrackTime(music.currentTime)}</span>
           <span>{fmtTrackTime(music.duration)}</span>
         </div>
@@ -2121,7 +2120,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
           type="button"
           onClick={music.onGrantMediaAccess}
           title="Выдать доступ к уведомлениям (Особые разрешения) для перехвата музыки и радио"
-          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors shrink-0 ${cls}`}
+          className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1 rounded-xl text-xs font-medium transition-colors shrink-0 ${cls}`}
         >
           <Radio className="w-3.5 h-3.5 shrink-0" />
           Перехват
@@ -2130,7 +2129,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
     };
 
     const musicHeader = (
-      <div className="flex items-center justify-between gap-2 shrink-0 min-h-[2.25rem]">
+      <div className="flex items-center justify-between gap-2 shrink-0 min-h-[44px]">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-[var(--muted)] text-base font-normal tracking-tight shrink-0">Музыка</span>
           {isExternal && (
@@ -2139,7 +2138,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               <button
                 type="button"
                 onClick={() => music.onOpenSourceApp?.()}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--blue)] hover:underline truncate min-w-0"
+                className="inline-flex items-center gap-1 min-h-[40px] px-1.5 text-xs font-medium text-[var(--blue)] hover:underline truncate min-w-0"
                 title={`Открыть ${tr?.sourceApp || 'плеер'}`}
               >
                 <Radio className="w-3.5 h-3.5 shrink-0" />
@@ -2156,7 +2155,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             onClick={onToggleExpand}
             aria-label={expanded ? 'Свернуть плеер' : 'Развернуть плеер на всю ширину'}
             title={expanded ? 'Свернуть плеер' : 'На всю ширину экрана'}
-            className={`grid place-items-center w-9 h-9 rounded-xl border border-[var(--bd)]/50 shadow-sm transition-colors shrink-0 ${
+            className={`grid place-items-center w-11 h-11 rounded-xl border border-[var(--bd)]/50 shadow-sm transition-colors shrink-0 ${
               expanded
                 ? 'bg-[var(--blue)] text-[var(--onb)]'
                 : 'bg-[var(--panel2)] text-[var(--text)] hover:opacity-90'
@@ -2328,7 +2327,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   onClick={onToggleExpand}
                   aria-label={expanded ? 'Свернуть плеер' : 'Развернуть плеер на всю ширину'}
                   title={expanded ? 'Свернуть плеер' : 'На всю ширину экрана'}
-                  className="grid place-items-center w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 text-white transition shrink-0"
+                  className="grid place-items-center w-11 h-11 rounded-xl bg-white/15 hover:bg-white/25 text-white transition shrink-0"
                 >
                   {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 </button>
@@ -2446,7 +2445,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   type="button"
                   onClick={cycleVizStyle}
                   title="Переключить стиль визуализации"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/70 transition shrink-0"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--panel2)]/70 transition shrink-0"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[var(--blue)]" />
                   <span>{vizLabel}</span>
@@ -2502,13 +2501,13 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             style={{ background: 'linear-gradient(180deg, #252a34 0%, #1c2029 100%)' }}
           />
           <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between gap-2 text-white">
-            <div className="flex items-center justify-between gap-2 shrink-0 min-h-[2.25rem]">
+            <div className="flex items-center justify-between gap-2 shrink-0 min-h-[44px]">
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
                   onClick={toggleStudioStage}
                   title="Переключить светлую/тёмную сцену"
-                  className="px-3 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white/85 transition-colors shrink-0"
+                  className="px-3.5 h-11 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white/85 transition-colors shrink-0"
                 >
                   {studioLightStage ? 'Светлая сцена' : 'Тёмная сцена'}
                 </button>
@@ -2516,7 +2515,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => music.onOpenSourceApp?.()}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-white/90 hover:underline truncate min-w-0"
+                    className="inline-flex items-center gap-1 min-h-[40px] px-1.5 text-xs font-medium text-white/90 hover:underline truncate min-w-0"
                   >
                     <Radio className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">{tr?.sourceApp || 'Плеер'}</span>
@@ -2530,7 +2529,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   onClick={onToggleExpand}
                   aria-label={expanded ? 'Свернуть плеер' : 'Развернуть плеер на всю ширину'}
                   title={expanded ? 'Свернуть плеер' : 'На всю ширину экрана'}
-                  className="grid place-items-center w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 text-white transition shrink-0"
+                  className="grid place-items-center w-11 h-11 rounded-xl bg-white/15 hover:bg-white/25 text-white transition shrink-0"
                 >
                   {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 </button>
@@ -2578,7 +2577,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   onClick={handleArtworkClick}
                   title={isExternal ? `Открыть ${tr?.sourceApp || 'приложение'}` : 'Выбрать треки с устройства'}
                   aria-label="Выбрать источник музыки"
-                  className="w-10 h-10 rounded-xl grid place-items-center text-white/75 hover:text-white hover:bg-white/10 transition shrink-0"
+                  className="w-11 h-11 rounded-xl grid place-items-center text-white/75 hover:text-white hover:bg-white/10 transition shrink-0"
                 >
                   {isExternal ? <ExternalLink className="w-4 h-4" /> : <FolderOpen className="w-4 h-4" />}
                 </button>
@@ -2597,9 +2596,9 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={Math.round(music.progressPct)}
-                  className="py-2 cursor-pointer group"
+                  className="min-h-[44px] flex items-center cursor-pointer group"
                 >
-                  <div className="relative h-[2px] rounded-full bg-white/25">
+                  <div className="w-full relative h-[2px] rounded-full bg-white/25">
                     <div
                       className="h-full rounded-full bg-white transition-[width] duration-150"
                       style={{ width: `${music.progressPct.toFixed(1)}%` }}
@@ -2607,13 +2606,13 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                     {music.duration > 0 && (
                       <span
                         aria-hidden="true"
-                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-white shadow transition-[left,transform] duration-150 group-hover:scale-125 pointer-events-none"
+                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow transition-[left,transform] duration-150 group-hover:scale-125 pointer-events-none"
                         style={{ left: `${Math.min(100, Math.max(0, music.progressPct)).toFixed(1)}%` }}
                       />
                     )}
                   </div>
                 </div>
-                <div className="flex justify-between text-[0.7rem] text-white/55 tabular-nums leading-none">
+                <div className="flex justify-between text-xs text-white/60 tabular-nums leading-none">
                   <span>{fmtTrackTime(music.currentTime)}</span>
                   <span>{fmtTrackTime(music.duration)}</span>
                 </div>
@@ -2847,13 +2846,13 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             style={{ background: theme.bg }}
           />
           <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between gap-2">
-            <div className="flex items-center justify-between gap-2 shrink-0 min-h-[2.25rem]">
+            <div className="flex items-center justify-between gap-2 shrink-0 min-h-[44px]">
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
                   onClick={cycleGradTheme}
                   title="Сменить палитру градиента"
-                  className={`px-3 h-9 rounded-xl text-xs font-medium transition-colors shrink-0 ${
+                  className={`px-3.5 h-11 rounded-xl text-xs font-medium transition-colors shrink-0 ${
                     theme.isLight
                       ? 'bg-black/8 hover:bg-black/14 text-[#111827]'
                       : 'bg-white/15 hover:bg-white/25 text-white'
@@ -2865,7 +2864,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => music.onOpenSourceApp?.()}
-                    className={`inline-flex items-center gap-1 text-xs font-medium hover:underline truncate min-w-0 ${fgPrimary}`}
+                    className={`inline-flex items-center gap-1 min-h-[40px] px-1.5 text-xs font-medium hover:underline truncate min-w-0 ${fgPrimary}`}
                   >
                     <Radio className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">{tr?.sourceApp || 'Плеер'}</span>
@@ -2879,7 +2878,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   onClick={onToggleExpand}
                   aria-label={expanded ? 'Свернуть плеер' : 'Развернуть плеер на всю ширину'}
                   title={expanded ? 'Свернуть плеер' : 'На всю ширину экрана'}
-                  className={`grid place-items-center w-9 h-9 rounded-xl transition shrink-0 ${
+                  className={`grid place-items-center w-11 h-11 rounded-xl transition shrink-0 ${
                     theme.isLight
                       ? 'bg-black/8 hover:bg-black/14 text-[#111827]'
                       : 'bg-white/18 hover:bg-white/28 text-white'
@@ -2913,9 +2912,9 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={Math.round(music.progressPct)}
-                  className="py-2 cursor-pointer group"
+                  className="min-h-[44px] flex items-center cursor-pointer group"
                 >
-                  <div className={`relative h-1.5 group-hover:h-2 rounded-full ${trackBg} transition-all`}>
+                  <div className={`w-full relative h-1.5 group-hover:h-2 rounded-full ${trackBg} transition-all`}>
                     <div
                       className="h-full rounded-full transition-[width] duration-150"
                       style={{ width: `${music.progressPct.toFixed(1)}%`, background: theme.fillBg }}
@@ -3111,7 +3110,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               <line key={i} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} stroke="var(--muted)" strokeWidth="2" />
             ))}
             <g fontSize="16" fontWeight="600" textAnchor="middle" fill="var(--muted)">
-              <text x="100" y="58" fill="#ff5a5f">
+              <text x="100" y="58" fill="var(--bad)">
                 С
               </text>
               <text x="146" y="106">
@@ -3125,7 +3124,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               </text>
             </g>
           </g>
-          <path d="M100 4l-8 14h16Z" fill="#ff5a5f" />
+          <path d="M100 4l-8 14h16Z" fill="var(--bad)" />
           <text x="100" y="112" textAnchor="middle" fontSize="30" fontWeight="600" fill="var(--text)" className="tabular-nums">
             {hdg}°
           </text>
@@ -3143,7 +3142,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
     const vals = labels.map((_, idx) => obdVals[idx] ?? prefs.tpmsManual.values[idx]);
     const isBad = (v: number | null) => v !== null && v < minBar - 0.3;
     const isWarn = (v: number | null) => v !== null && (v < minBar || v > maxBar);
-    const wheelColor = (v: number | null) => (isBad(v) ? '#ff5a5f' : isWarn(v) ? '#f5b82e' : 'var(--blue)');
+    const wheelColor = (v: number | null) => (isBad(v) ? 'var(--bad)' : isWarn(v) ? 'var(--warn)' : 'var(--blue)');
 
     if (skin === 'list') {
       return (
@@ -3160,7 +3159,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                 <small className="text-xs text-[var(--muted)]">{lb}</small>
                 <b
                   className={`text-2xl md:text-3xl font-medium tabular-nums ${
-                    isBad(vals[idx]) ? 'text-[var(--warm)]' : isWarn(vals[idx]) ? 'text-[#f5b82e]' : ''
+                    isBad(vals[idx]) ? 'text-[var(--bad)]' : isWarn(vals[idx]) ? 'text-[var(--warn)]' : ''
                   }`}
                 >
                   {vals[idx] !== null ? formatTpmsPressure(vals[idx], unit) : '—'}
@@ -3168,7 +3167,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               </button>
             ))}
           </div>
-          <button type="button" onClick={onOpenTpmsModal} className="text-xs text-[var(--blue)] hover:underline shrink-0 text-center">
+          <button type="button" onClick={onOpenTpmsModal} className="min-h-[44px] flex items-center justify-center text-xs text-[var(--blue)] hover:underline shrink-0 text-center">
             {hasObd ? 'OBD TPMS активен · подробнее' : 'Открыть панель TPMS'}
           </button>
         </div>
@@ -3181,20 +3180,25 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
         <div className="flex-1 min-h-0 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
           <div className="flex flex-col justify-around h-[80%] text-center">
             {[0, 2].map((idx) => (
-              <button key={idx} type="button" onClick={onOpenTpmsModal} className="hover:opacity-80">
+              <button
+                key={idx}
+                type="button"
+                onClick={onOpenTpmsModal}
+                className="min-h-[48px] px-2 py-1.5 rounded-xl hover:bg-[var(--panel2)]/70 transition-colors"
+              >
                 <b
                   className={`text-2xl md:text-3xl font-medium tabular-nums ${
-                    isBad(vals[idx]) ? 'text-[var(--warm)]' : isWarn(vals[idx]) ? 'text-[#f5b82e]' : ''
+                    isBad(vals[idx]) ? 'text-[var(--bad)]' : isWarn(vals[idx]) ? 'text-[var(--warn)]' : ''
                   }`}
                 >
                   {vals[idx] !== null ? formatTpmsPressure(vals[idx], unit) : '—'}
                 </b>
-                <span className="block text-[0.6875rem] text-[var(--muted)]">{labels[idx]}</span>
+                <span className="block text-xs text-[var(--muted)]">{labels[idx]}</span>
               </button>
             ))}
           </div>
 
-          <button type="button" onClick={onOpenTpmsModal} className="h-full max-h-[210px] flex items-center justify-center">
+          <button type="button" onClick={onOpenTpmsModal} className="h-full max-h-[210px] min-w-[48px] flex items-center justify-center">
             <svg viewBox="0 0 60 120" className="h-full max-h-[200px] w-auto" aria-hidden="true">
               <rect x="12" y="6" width="36" height="108" rx="16" fill="var(--panel2)" stroke="var(--bd)" strokeWidth="2" />
               <path d="M18 34q12-7 24 0l-2 15H20z" fill="var(--car3)" />
@@ -3209,20 +3213,25 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
 
           <div className="flex flex-col justify-around h-[80%] text-center">
             {[1, 3].map((idx) => (
-              <button key={idx} type="button" onClick={onOpenTpmsModal} className="hover:opacity-80">
+              <button
+                key={idx}
+                type="button"
+                onClick={onOpenTpmsModal}
+                className="min-h-[48px] px-2 py-1.5 rounded-xl hover:bg-[var(--panel2)]/70 transition-colors"
+              >
                 <b
                   className={`text-2xl md:text-3xl font-medium tabular-nums ${
-                    isBad(vals[idx]) ? 'text-[var(--warm)]' : isWarn(vals[idx]) ? 'text-[#f5b82e]' : ''
+                    isBad(vals[idx]) ? 'text-[var(--bad)]' : isWarn(vals[idx]) ? 'text-[var(--warn)]' : ''
                   }`}
                 >
                   {vals[idx] !== null ? formatTpmsPressure(vals[idx], unit) : '—'}
                 </b>
-                <span className="block text-[0.6875rem] text-[var(--muted)]">{labels[idx]}</span>
+                <span className="block text-xs text-[var(--muted)]">{labels[idx]}</span>
               </button>
             ))}
           </div>
         </div>
-        <button type="button" onClick={onOpenTpmsModal} className="text-xs text-[var(--blue)] hover:underline shrink-0 text-center">
+        <button type="button" onClick={onOpenTpmsModal} className="min-h-[44px] flex items-center justify-center text-xs text-[var(--blue)] hover:underline shrink-0 text-center">
           {hasObd
             ? `OBD TPMS активен (${unitLbl}) · подробнее`
             : prefs.tpmsManual.updatedAt
@@ -3252,19 +3261,19 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
   return (
     <>
       <section
-        className={`cockpit-panel-widget panel-surface anim-slide-up anim-delay-1 flex-1 min-h-[290px] min-w-0 flex flex-col px-4 pt-3.5 pb-3.5 relative overflow-hidden ${
+        className={`cockpit-panel-widget panel-surface anim-slide-up anim-delay-1 flex-1 min-h-[290px] min-w-0 flex flex-col px-4 pt-2.5 pb-3.5 relative overflow-hidden ${
           expanded ? 'cockpit-panel-expanded' : ''
         }`}
         aria-label="Виджет приборной панели"
       >
-        {/* Top-center 3-dot menu trigger matching original launcher */}
+        {/* Dedicated top-center 3-dot handle that does not overlap widget headers */}
         <button
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
           aria-label="Меню виджета"
           aria-haspopup="true"
           aria-expanded={menuOpen}
-          className="absolute top-0 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-7 py-2.5 cursor-pointer group"
+          className="relative z-20 self-center -mt-0.5 mb-0.5 min-h-[32px] min-w-[76px] flex items-center justify-center gap-1.5 px-6 rounded-xl hover:bg-[var(--panel2)]/60 cursor-pointer group shrink-0"
         >
           <i className="w-1.5 h-1.5 rounded-full bg-[var(--muted)] group-hover:bg-[var(--text)] transition-colors" />
           <i className="w-1.5 h-1.5 rounded-full bg-[var(--muted)] group-hover:bg-[var(--text)] transition-colors" />
@@ -3276,12 +3285,12 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
             <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
             <div
               role="menu"
-              className="anim-popover absolute top-9 left-1/2 -translate-x-1/2 z-40 min-w-[235px] p-1.5 rounded-2xl bg-[var(--pbg)] border border-[var(--bd)] shadow-2xl flex flex-col"
+              className="anim-popover absolute top-10 left-1/2 -translate-x-1/2 z-40 min-w-[235px] p-1.5 rounded-2xl bg-[var(--pbg)] border border-[var(--bd)] shadow-2xl flex flex-col"
             >
               <button
                 role="menuitem"
                 onClick={() => openPicker('skin')}
-                className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-[var(--panel2)] text-left"
+                className="flex items-center gap-3 min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-[var(--panel2)] text-left"
               >
                 <SlidersHorizontal className="w-[18px] h-[18px] text-[var(--blue)] shrink-0" />
                 Настроить виджет
@@ -3289,9 +3298,9 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               <button
                 role="menuitem"
                 onClick={() => openPicker('widget')}
-                className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-[var(--panel2)] text-left"
+                className="flex items-center gap-3 min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-medium hover:bg-[var(--panel2)] text-left"
               >
-                <LayoutGrid className="w-[18px] h-[18px] text-[#f5a623] shrink-0" />
+                <LayoutGrid className="w-[18px] h-[18px] text-[var(--warn)] shrink-0" />
                 Выбрать виджет
               </button>
             </div>

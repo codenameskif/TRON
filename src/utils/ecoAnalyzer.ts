@@ -245,16 +245,16 @@ export function updateAndGetEcoStats(obd: ObdStateSnapshot, fallbackSpeedKmh: nu
   if (hasData) {
     if (score >= 90) {
       statusLabel = 'Идеально';
-      statusColor = '#35d66b';
+      statusColor = 'var(--ok)';
     } else if (score >= 75) {
       statusLabel = 'Отлично';
-      statusColor = '#4cc36f';
+      statusColor = 'var(--ok)';
     } else if (score >= 55) {
       statusLabel = 'Умеренно';
-      statusColor = '#f5a623';
+      statusColor = 'var(--warn)';
     } else {
       statusLabel = 'Агрессивно';
-      statusColor = '#ff5a5f';
+      statusColor = 'var(--bad)';
     }
   }
 
