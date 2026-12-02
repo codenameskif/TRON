@@ -66,7 +66,7 @@ export const AppsDrawerModal: React.FC<AppsDrawerModalProps> = ({
             <div className="min-w-0">
               <h3 className="text-lg font-semibold truncate">Все приложения</h3>
               <span className="text-xs text-[var(--muted)] truncate block">
-                Модули AutoDash{apkActive ? ` и приложения Android (${androidApps.length})` : ''}
+                Модули TRON{apkActive ? ` и приложения Android (${androidApps.length})` : ''}
               </span>
             </div>
           </div>
@@ -86,7 +86,7 @@ export const AppsDrawerModal: React.FC<AppsDrawerModalProps> = ({
             {/* Built-in Launcher Modules */}
             <section className="space-y-3">
               <h4 className="text-xs uppercase tracking-wider text-[var(--muted)] font-semibold">
-                Модули AutoDash
+                Модули TRON
               </h4>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                 {BUILTIN_IDS.map((id) => {
@@ -181,7 +181,7 @@ export const AppsDrawerModal: React.FC<AppsDrawerModalProps> = ({
                     }}
                     className="px-4 py-2.5 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs md:text-sm font-medium shrink-0"
                   >
-                    Инструкция по сборке APK
+                    О программе
                   </button>
                 </div>
               ) : androidApps.length === 0 ? (

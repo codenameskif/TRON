@@ -1778,8 +1778,8 @@ const OfflineLeafletShell: React.FC<{
           <MapPin className="w-4 h-4 text-[#ff514d] shrink-0" />
           <span className="text-sm md:text-base font-medium truncate max-w-[140px]">{city.n}</span>
           {gpsPos?.live && (
-            <span className="text-xs text-[var(--muted)] tabular-nums flex items-center gap-1">
-              <Navigation className="w-3 h-3 text-[var(--blue)]" />
+            <span className="text-xs text-[var(--muted)] tabular-nums flex items-center gap-1 whitespace-nowrap shrink-0">
+              <Navigation className="w-3 h-3 text-[var(--blue)] shrink-0" />
               {Math.round(speedKmh)} км/ч
             </span>
           )}

@@ -120,6 +120,18 @@ import { MaintenanceIcon } from './MaintenanceIcon';
 import { getEnvGoogleMapsApiKey, isValidMapsApiKey } from './MapPanel';
 import { NumericInput } from './NumericInput';
 import { SegmentedSwitch } from './SegmentedSwitch';
+import {
+  APP_NAME,
+  GITHUB_RELEASES_URL,
+  GITHUB_REPO_SLUG,
+  GITHUB_REPO_URL,
+  type GitHubUpdateInfo,
+  checkGitHubUpdate,
+  formatBytesRu,
+  getCurrentAppVersion,
+  loadCachedGitHubUpdate,
+  refreshWebAppServiceWorker,
+} from '../utils/githubUpdate';
 
 export type SettingsCategory = 'view' | 'bar' | 'wx' | 'media' | 'maint' | 'safe' | 'apk';
 
@@ -193,7 +205,7 @@ const SETTINGS_CATS: { id: SettingsCategory; label: string; icon: React.ReactNod
   { id: 'media', label: 'Музыка', icon: <Music className="w-4 h-4" /> },
   { id: 'maint', label: 'Обслуживание', icon: <Car className="w-4 h-4" /> },
   { id: 'safe', label: 'Безопасность', icon: <Shield className="w-4 h-4" /> },
-  { id: 'apk', label: 'Android и APK', icon: <Smartphone className="w-4 h-4" /> },
+  { id: 'apk', label: 'О программе', icon: <Info className="w-4 h-4" /> },
 ];
 
 const ToggleRow: React.FC<{ label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }> =
@@ -266,8 +278,50 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
   const [fpsTesting, setFpsTesting] = useState(false);
+  const currentAppVersion = React.useMemo(() => getCurrentAppVersion(), []);
+  const [updateInfo, setUpdateInfo] = useState<GitHubUpdateInfo | null>(() => loadCachedGitHubUpdate());
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [refreshingWeb, setRefreshingWeb] = useState(false);
 
   const wasOpenRef = useRef(open);
+
+  const handleCheckGitHubUpdates = React.useCallback(
+    async (silent = false) => {
+      if (checkingUpdate) return;
+      setCheckingUpdate(true);
+      setUpdateError(null);
+      try {
+        const info = await checkGitHubUpdate(currentAppVersion);
+        setUpdateInfo(info);
+        if (!silent) {
+          if (info.hasUpdate) {
+            onToast(`Доступно обновление ${info.latestVersion}`, { sev: 'ok' });
+          } else if (info.source === 'commit') {
+            onToast('Репозиторий проверен: публичных релизов пока нет', { sev: 'info' });
+          } else {
+            onToast(`Установлена актуальная версия (${currentAppVersion})`, { sev: 'ok' });
+          }
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Не удалось проверить обновления с GitHub';
+        setUpdateError(msg);
+        if (!silent) onToast(msg, { sev: 'warn' });
+      } finally {
+        setCheckingUpdate(false);
+      }
+    },
+    [checkingUpdate, currentAppVersion, onToast]
+  );
+
+  React.useEffect(() => {
+    if (!open || cat !== 'apk') return;
+    const stale = !updateInfo || Date.now() - updateInfo.checkedAt > 30 * 60 * 1000;
+    if (stale) {
+      void handleCheckGitHubUpdates(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, cat]);
 
   const refreshOfflineStats = React.useCallback(() => {
     getOfflineTilesStats().then(setOfflineCacheStats);
@@ -2842,6 +2896,145 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
 
             {cat === 'apk' && (
               <>
+                <div className="p-4 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-2xl bg-[var(--blue)]/15 text-[var(--blue)] grid place-items-center shrink-0">
+                      <Info className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <b className="text-base font-semibold tracking-tight">{APP_NAME}</b>
+                        <span className="px-2 py-0.5 rounded-md bg-[var(--field)] border border-[var(--bd)] text-xs font-medium tabular-nums text-[var(--text)]">
+                          v{currentAppVersion}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-[var(--field)] text-xs text-[var(--muted)]">
+                          {isAndroidApk() ? 'Android APK' : 'Веб / PWA'}
+                        </span>
+                      </div>
+                      <small className="block text-xs text-[var(--muted)] mt-0.5">
+                        Автомобильный лаунчер с OBD-II телеметрией, навигацией и аудиоплеером
+                      </small>
+                    </div>
+                  </div>
+
+                  <a
+                    href={GITHUB_REPO_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)] hover:border-[var(--blue)] text-xs font-medium text-[var(--text)] transition-colors shrink-0"
+                  >
+                    <span>GitHub · {GITHUB_REPO_SLUG}</span>
+                    <ExternalLink className="w-3.5 h-3.5 text-[var(--muted)]" />
+                  </a>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <b className="block text-sm font-semibold">Обновление с GitHub</b>
+                      <small className="block text-xs text-[var(--muted)]">
+                        {updateInfo
+                          ? `Последняя проверка: ${new Date(updateInfo.checkedAt).toLocaleString('ru-RU', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}`
+                          : `Репозиторий ${GITHUB_REPO_SLUG}`}
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={checkingUpdate}
+                      onClick={() => void handleCheckGitHubUpdates(false)}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs sm:text-sm font-medium disabled:opacity-60 transition shrink-0"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                      {checkingUpdate ? 'Проверка...' : 'Проверить обновления'}
+                    </button>
+                  </div>
+
+                  {updateError && (
+                    <div className="p-3 rounded-xl bg-[#ff5a5f]/12 border border-[#ff5a5f]/30 text-xs text-[#ff5a5f]">
+                      {updateError}
+                    </div>
+                  )}
+
+                  {updateInfo && (
+                    <div className="p-3.5 rounded-xl bg-[var(--field)] border border-[var(--bd)] space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {updateInfo.hasUpdate ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#35d66b]/18 text-[#1faa55] dark:text-[#35d66b] text-xs font-semibold">
+                              Доступна новая версия {updateInfo.latestVersion}
+                            </span>
+                          ) : updateInfo.source === 'commit' ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[var(--blue)]/15 text-[var(--blue)] text-xs font-semibold">
+                              {updateInfo.releaseName || updateInfo.latestVersion}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#35d66b]/15 text-[#1faa55] dark:text-[#35d66b] text-xs font-semibold">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Актуальная версия ({updateInfo.latestVersion})
+                            </span>
+                          )}
+                        </div>
+                        {updateInfo.publishedAt && (
+                          <span className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                            {new Date(updateInfo.publishedAt).toLocaleDateString('ru-RU')}
+                          </span>
+                        )}
+                      </div>
+
+                      {updateInfo.notes && (
+                        <div className="text-xs text-[var(--muted)] leading-relaxed whitespace-pre-line max-h-32 overflow-y-auto pr-1">
+                          {updateInfo.notes}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        {updateInfo.apkDownloadUrl && (
+                          <a
+                            href={updateInfo.apkDownloadUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download={updateInfo.apkFileName}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs font-medium"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            Скачать APK
+                            {updateInfo.apkSizeBytes ? ` (${formatBytesRu(updateInfo.apkSizeBytes)})` : ''}
+                          </a>
+                        )}
+                        <a
+                          href={updateInfo.htmlUrl || GITHUB_RELEASES_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--panel)] border border-[var(--bd)] hover:border-[var(--blue)] text-xs font-medium text-[var(--text)] transition-colors"
+                        >
+                          <span>{updateInfo.source === 'commit' ? 'Открыть на GitHub' : 'Страница релиза'}</span>
+                          <ExternalLink className="w-3.5 h-3.5 text-[var(--muted)]" />
+                        </a>
+                        {!isAndroidApk() && (
+                          <button
+                            type="button"
+                            disabled={refreshingWeb}
+                            onClick={async () => {
+                              setRefreshingWeb(true);
+                              await refreshWebAppServiceWorker();
+                              window.location.reload();
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--panel)] border border-[var(--bd)] hover:border-[var(--blue)] text-xs font-medium text-[var(--text)] transition-colors"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${refreshingWeb ? 'animate-spin' : ''}`} />
+                            Обновить веб-приложение
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     onClick={() => {
@@ -2853,7 +3046,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                   >
                     <b className="block text-sm font-semibold">Выбрать лаунчером по умолчанию</b>
                     <small className="block text-xs text-[var(--muted)] mt-1">
-                      Откроет системное окно Android для назначения AutoDash главным экраном (Home).
+                      Откроет системное окно Android для назначения TRON главным экраном (Home).
                     </small>
                   </button>
 

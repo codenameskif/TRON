@@ -68,6 +68,17 @@ export function isAndroidApk(): boolean {
   return typeof window !== 'undefined' && Boolean(window.AndroidLauncher);
 }
 
+export function getAndroidAppVersion(): string | null {
+  if (!isAndroidApk() || !window.AndroidLauncher?.getAppVersion) return null;
+  try {
+    const raw = window.AndroidLauncher.getAppVersion();
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    return trimmed || null;
+  } catch {
+    return null;
+  }
+}
+
 export function normalizeAndroidIcon(raw?: string): string | undefined {
   if (!raw || typeof raw !== 'string') return undefined;
   const trimmed = raw.trim();

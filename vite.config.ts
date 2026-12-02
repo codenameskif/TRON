@@ -16,12 +16,25 @@ export default defineConfig(({mode}) => {
     process.env.GOOGLE_MAPS_PLATFORM_API_KEY ||
     '';
 
+  const pkgVersion = (() => {
+    try {
+      const raw = fs.readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8');
+      const parsed = JSON.parse(raw) as {version?: string};
+      return parsed.version || '1.0.0';
+    } catch {
+      return '1.0.0';
+    }
+  })();
+
   return {
-    define: mapsApiKey
-      ? {
-          'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(mapsApiKey),
-        }
-      : undefined,
+    define: {
+      __APP_VERSION__: JSON.stringify(pkgVersion),
+      ...(mapsApiKey
+        ? {
+            'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(mapsApiKey),
+          }
+        : {}),
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -30,8 +43,8 @@ export default defineConfig(({mode}) => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'AutoDash — Автомобильный лаунчер',
-          short_name: 'AutoDash',
+          name: 'TRON — Автомобильный лаунчер',
+          short_name: 'TRON',
           description: 'Автомобильный лаунчер с OBD-II телеметрией, живой картой, погодой и аудиоплеером.',
           theme_color: '#1c1e27',
           background_color: '#1c1e27',

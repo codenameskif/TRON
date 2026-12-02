@@ -112,7 +112,28 @@ function speedTag(spd: number): { cls: string; text: string } {
 
 const AreaSpark: React.FC<{ data: number[]; className?: string }> = ({ data, className }) => {
   const vs = data.filter((x) => Number.isFinite(x));
-  if (vs.length < 2) return null;
+  if (vs.length < 2) {
+    return (
+      <svg
+        viewBox="0 0 200 60"
+        preserveAspectRatio="none"
+        className={className || 'absolute left-0 right-0 bottom-0 w-full h-[52%] pointer-events-none'}
+        aria-hidden="true"
+      >
+        <path d="M0 44 L200 44 L200 60 L0 60 Z" fill="var(--track)" fillOpacity="0.22" />
+        <line
+          x1="0"
+          y1="44"
+          x2="200"
+          y2="44"
+          stroke="var(--track)"
+          strokeWidth="1.5"
+          strokeDasharray="4 4"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+    );
+  }
   const lo = Math.min(...vs);
   const hi = Math.max(...vs);
   const rg = hi - lo || 1;
@@ -131,7 +152,7 @@ const AreaSpark: React.FC<{ data: number[]; className?: string }> = ({ data, cla
       className={className || 'absolute left-0 right-0 bottom-0 w-full h-[55%] pointer-events-none'}
       aria-hidden="true"
     >
-      <path d={areaPath} fill="#7c6cf0" fillOpacity="0.2" />
+      <path d={areaPath} fill="#7c6cf0" fillOpacity="0.18" />
       <path
         d={linePath}
         fill="none"
@@ -155,7 +176,7 @@ const SpeedRuler: React.FC<{ speed: number }> = ({ speed }) => {
     <svg
       viewBox="0 0 240 16"
       preserveAspectRatio="none"
-      className="w-full h-[1.1rem] mt-1 block shrink-0 text-[var(--muted)]"
+      className="w-full h-[1.15rem] mt-1.5 block shrink-0 text-[var(--muted)]"
       aria-hidden="true"
     >
       {ticks.map((val) => {
@@ -169,16 +190,16 @@ const SpeedRuler: React.FC<{ speed: number }> = ({ speed }) => {
             y1={major ? 0 : 3}
             y2={7}
             stroke={red ? '#ff5a5f' : 'currentColor'}
-            strokeOpacity={red || major ? 0.9 : 0.45}
+            strokeOpacity={red || major ? 0.95 : 0.55}
             strokeWidth={major ? 2 : 1}
             vectorEffect="non-scaling-stroke"
           />
         );
       })}
-      <line x1="0" x2="240" y1="12" y2="12" stroke="var(--track)" strokeWidth="4" vectorEffect="non-scaling-stroke" />
-      <line x1="0" x2={blueEnd} y1="12" y2="12" stroke="#4f8bff" strokeWidth="4" vectorEffect="non-scaling-stroke" />
+      <line x1="0" x2="240" y1="12.5" y2="12.5" stroke="var(--track)" strokeWidth="4" vectorEffect="non-scaling-stroke" />
+      <line x1="0" x2={blueEnd} y1="12.5" y2="12.5" stroke="var(--blue)" strokeWidth="4" vectorEffect="non-scaling-stroke" />
       {redEnd > 200 && (
-        <line x1="200" x2={redEnd} y1="12" y2="12" stroke="#ff5a5f" strokeWidth="4" vectorEffect="non-scaling-stroke" />
+        <line x1="200" x2={redEnd} y1="12.5" y2="12.5" stroke="#ff5a5f" strokeWidth="4" vectorEffect="non-scaling-stroke" />
       )}
     </svg>
   );
@@ -209,15 +230,16 @@ const FuelStatusCard: React.FC<FuelStatusCardProps> = ({
   const rangeText = rangeKm !== null ? `${rangeKm} км` : '— км';
   const isCritical = clamped !== null && clamped < 15;
   const pctText = pctRounded !== null ? String(pctRounded) : '—';
+  const fillWidth = clamped !== null ? `${clamped.toFixed(1)}%` : '0%';
 
   return (
     <>
       <div className="relative flex items-start justify-between gap-2 w-full">
-        <small className={`text-[var(--muted)] ${lblCls}`}>Топливо</small>
+        <small className={`text-[var(--muted)] font-medium ${lblCls}`}>Топливо</small>
         <div className="text-right shrink-0 leading-tight">
           <small className={`block text-[var(--muted)] ${lblCls}`}>Запас хода</small>
           <b
-            className={`block font-medium text-[var(--text)] tabular-nums mt-0.5 ${
+            className={`block font-semibold text-[var(--text)] tabular-nums mt-0.5 ${
               compact ? 'text-xs md:text-sm' : 'text-sm md:text-base'
             }`}
           >
@@ -226,21 +248,35 @@ const FuelStatusCard: React.FC<FuelStatusCardProps> = ({
         </div>
       </div>
 
-      <b
-        key={pctText}
-        className={`anim-data-fade relative mt-auto font-medium tabular-nums leading-none ${
-          compact ? 'text-[1.75rem] md:text-[2rem]' : 'text-[2.15rem] md:text-[2.65rem]'
-        } ${isCritical ? 'text-[var(--warm)]' : 'text-[var(--text)]'}`}
-      >
-        <span>{pctText}</span>
-        <small
-          className={`${
-            compact ? 'text-xs md:text-sm' : 'text-sm md:text-base'
-          } font-normal text-[var(--muted)] ml-0.5`}
+      <div className="relative mt-auto w-full space-y-1.5">
+        <b
+          key={pctText}
+          className={`anim-data-fade block font-semibold tabular-nums leading-none ${
+            compact ? 'text-[1.65rem] md:text-[1.85rem]' : 'text-[2.1rem] md:text-[2.5rem]'
+          } ${isCritical ? 'text-[var(--warm)]' : 'text-[var(--text)]'}`}
         >
-          %
-        </small>
-      </b>
+          <span>{pctText}</span>
+          <small
+            className={`${
+              compact ? 'text-xs md:text-sm' : 'text-sm md:text-base'
+            } font-normal text-[var(--muted)] ml-0.5`}
+          >
+            %
+          </small>
+        </b>
+        <div className="relative h-1.5 w-full rounded-full bg-[var(--track)] overflow-hidden" aria-hidden="true">
+          <div
+            className="h-full rounded-full transition-[width] duration-300"
+            style={{
+              width: fillWidth,
+              backgroundColor: isCritical ? 'var(--warm)' : 'var(--blue)',
+            }}
+          />
+          <span className="absolute inset-y-0 left-1/4 w-px bg-[var(--panel2)]/80" />
+          <span className="absolute inset-y-0 left-1/2 w-px bg-[var(--panel2)]/80" />
+          <span className="absolute inset-y-0 left-3/4 w-px bg-[var(--panel2)]/80" />
+        </div>
+      </div>
     </>
   );
 };
@@ -1249,13 +1285,13 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                 key={r.k}
                 type="button"
                 onClick={onOpenTelemetry}
-                className="relative overflow-hidden flex-1 flex items-center justify-between gap-3 px-3.5 py-2 rounded-2xl bg-[var(--panel2)] text-left hover:brightness-105 transition"
+                className="relative overflow-hidden flex-1 flex items-center justify-between gap-3 px-3.5 py-2 rounded-2xl bg-[var(--panel2)] hover:bg-[var(--field)] text-left transition-colors"
               >
-                <span className="relative text-xs md:text-[0.8125rem] text-[var(--muted)] truncate flex-1">{r.label}</span>
+                <span className="relative text-xs md:text-[0.8125rem] font-medium text-[var(--muted)] truncate flex-1">{r.label}</span>
                 <div className="relative w-16 h-6 shrink-0">
                   <AreaSpark data={r.hist} className="w-full h-full" />
                 </div>
-                <b key={r.val} className={`anim-data-fade relative text-base md:text-lg font-medium tabular-nums shrink-0 ${r.warn ? 'text-[var(--warm)]' : ''}`}>
+                <b key={r.val} className={`anim-data-fade relative text-base md:text-lg font-semibold tabular-nums shrink-0 ${r.warn ? 'text-[var(--warm)]' : ''}`}>
                   {r.val} <small className="text-xs font-normal text-[var(--muted)]">{r.unit}</small>
                 </b>
               </button>
@@ -1266,8 +1302,8 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
     }
 
     const isSix = skin === 'six';
-    const padCls = isSix ? 'px-3 py-2' : 'px-3.5 py-3';
-    const valCls = isSix ? 'text-2xl md:text-[1.65rem]' : 'text-2xl md:text-3xl';
+    const padCls = isSix ? 'px-3 py-2.5' : 'px-3.5 py-3';
+    const valCls = isSix ? 'text-[1.65rem] md:text-[1.85rem]' : 'text-[2.1rem] md:text-[2.5rem]';
     const lblCls = isSix ? 'text-[0.75rem] leading-[1.15]' : 'text-[0.8125rem] leading-[1.2]';
 
     const sparkTiles = [
@@ -1326,34 +1362,39 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
     ) : undefined;
 
     const avgCons = trip.distanceKm > 0.3 && trip.fuelUsedL > 0 ? (trip.fuelUsedL / trip.distanceKm) * 100 : null;
+    const tileCls = `relative overflow-hidden rounded-2xl bg-[var(--panel2)] hover:bg-[var(--field)] ${padCls} flex flex-col justify-between text-left transition-colors`;
 
     return (
       <div className="flex-1 min-h-0 flex flex-col gap-2">
         {renderHeader('Состояние авто', pdfBtn)}
         <div
           className={`flex-1 min-h-0 grid grid-cols-2 ${
-            isSix ? 'grid-rows-3 gap-1.5' : 'grid-rows-2 gap-2'
+            isSix ? 'grid-rows-3 gap-2' : 'grid-rows-2 gap-2'
           }`}
         >
           {/* Tile 1: Speed with ruler */}
           <button
             type="button"
             onClick={onOpenTelemetry}
-            className={`relative overflow-hidden rounded-2xl bg-[var(--panel2)] ${padCls} flex flex-col justify-start text-left hover:brightness-105 transition`}
+            className={tileCls}
           >
-            <small className={`relative text-[var(--muted)] ${lblCls}`}>Скорость</small>
-            <b className={`relative mt-auto font-medium tabular-nums leading-none ${valCls}`}>
-              <span>{spd}</span>{' '}
-              <small className="text-xs font-normal text-[var(--muted)]">км/ч</small>
-            </b>
-            <SpeedRuler speed={smoothSpeed} />
+            <div className="relative flex items-center justify-between gap-2 w-full">
+              <small className={`text-[var(--muted)] font-medium ${lblCls}`}>Скорость</small>
+            </div>
+            <div className="relative mt-auto w-full">
+              <b className={`block font-semibold tabular-nums leading-none ${valCls}`}>
+                <span>{spd}</span>{' '}
+                <small className="text-xs font-normal text-[var(--muted)]">км/ч</small>
+              </b>
+              <SpeedRuler speed={smoothSpeed} />
+            </div>
           </button>
 
           {/* Tile 2: Fuel status card */}
           <button
             type="button"
             onClick={onOpenTelemetry}
-            className={`relative overflow-hidden rounded-2xl bg-[var(--panel2)] ${padCls} flex flex-col justify-start text-left hover:brightness-105 transition`}
+            className={tileCls}
           >
             <FuelStatusCard
               fuelPct={fuelPct}
@@ -1370,11 +1411,11 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               key={tile.k}
               type="button"
               onClick={onOpenTelemetry}
-              className={`relative overflow-hidden rounded-2xl bg-[var(--panel2)] ${padCls} flex flex-col justify-start text-left hover:brightness-105 transition`}
+              className={tileCls}
             >
               <AreaSpark data={tile.hist} />
-              <small className={`relative text-[var(--muted)] ${lblCls}`}>{tile.label}</small>
-              <b key={tile.val} className={`anim-data-fade relative mt-auto font-medium tabular-nums leading-tight ${valCls} ${tile.warn ? 'text-[var(--warm)]' : ''}`}>
+              <small className={`relative text-[var(--muted)] font-medium ${lblCls}`}>{tile.label}</small>
+              <b key={tile.val} className={`anim-data-fade relative mt-auto font-semibold tabular-nums leading-none ${valCls} ${tile.warn ? 'text-[var(--warm)]' : ''}`}>
                 <span>{tile.val}</span>{' '}
                 <small className="text-xs font-normal text-[var(--muted)]">{tile.unit}</small>
               </b>
@@ -2929,7 +2970,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
                 key={lb}
                 type="button"
                 onClick={onOpenTpmsModal}
-                className="rounded-2xl bg-[var(--panel2)] px-3.5 py-3 flex flex-col justify-center gap-1 text-left hover:brightness-105 transition"
+                className="rounded-2xl bg-[var(--panel2)] hover:bg-[var(--field)] px-3.5 py-3 flex flex-col justify-center gap-1 text-left transition-colors"
               >
                 <small className="text-xs text-[var(--muted)]">{lb}</small>
                 <b

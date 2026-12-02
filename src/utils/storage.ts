@@ -160,7 +160,7 @@ export const APP_CATALOG: Record<BuiltinAppId, { n: string; d: string; ok?: bool
   roadtrip: { n: 'Дальняя дорога', d: 'Чек-лист, погода и готовность авто', ok: true },
   media: { n: 'Музыка', d: 'Быстрый запуск плеера или музыки', ok: true },
   wx: { n: 'Погода', d: 'Прогноз и дорожные предупреждения' },
-  set: { n: 'Настройки', d: 'Экран, тема, погода, Android и APK' },
+  set: { n: 'Настройки', d: 'Экран, тема, погода, о программе' },
 };
 
 export const WIDGET_CATALOG: Record<WidgetKind, { n: string; s: [string, string][] }> = {

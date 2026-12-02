@@ -58,39 +58,39 @@ html.vt *, html.vt *::before, html.vt *::after { transition: none !important; }
 
 html[data-theme="light"] {
   color-scheme: light;
-  --bg: #e6e9f1;
-  --panel: #ffffff;
-  --panel2: #eef1f7;
-  --muted: #6b7186;
-  --text: #1b1e2b;
-  --green: #1faa55;
-  --bd: #dde1ec;
-  --track: #d3d8e4;
-  --field: #e6e9f1;
-  --ico2: #3b4056;
-  --ico: #7c8298;
-  --dim: #a3a8ba;
-  --pbg: #fffffff7;
-  --pbd: #dde1ec;
-  --psep: #dde1ec;
-  --pgt: #d3d8e4;
-  --pt: #1b1e2b;
-  --tt: #6b7186;
-  --nv: #7c8298;
-  --seg: #ffffff;
-  --seg-track: #dfe3ee;
-  --seg-thumb: #ffffff;
-  --seg-border: rgba(27, 30, 43, 0.08);
-  --navbg: #fffffff5;
-  --float: #ffffffeb;
-  --fl2: #fffffff2;
-  --car1: #c9d6ea;
-  --car2: #8fa8cc;
-  --car3: #8ea0ba;
-  --car4: #dfe7f3;
-  --car5: #a8b4c6;
-  --chipt: #3b4056;
-  --chipont: color-mix(in srgb, var(--blue) 75%, #000);
+  --bg: #d8dfec;
+  --panel: #f4f6fa;
+  --panel2: #e5eaf3;
+  --muted: #586075;
+  --text: #151926;
+  --green: #169c4c;
+  --bd: #cbd4e4;
+  --track: #c2cce0;
+  --field: #dce2ee;
+  --ico2: #343a50;
+  --ico: #687086;
+  --dim: #959eb3;
+  --pbg: #f4f6faf9;
+  --pbd: #cbd4e4;
+  --psep: #cbd4e4;
+  --pgt: #c2cce0;
+  --pt: #151926;
+  --tt: #586075;
+  --nv: #646c82;
+  --seg: #f4f6fa;
+  --seg-track: #d7dfec;
+  --seg-thumb: #f8fafe;
+  --seg-border: rgba(21, 25, 38, 0.1);
+  --navbg: #f4f6faf5;
+  --float: #f4f6faf0;
+  --fl2: #f4f6faf5;
+  --car1: #c5d3e8;
+  --car2: #8aa3c8;
+  --car3: #899bb6;
+  --car4: #dce5f2;
+  --car5: #a4b1c4;
+  --chipt: #343a50;
+  --chipont: color-mix(in srgb, var(--blue) 78%, #000);
   --warm: #d43a3a;
 }
 
@@ -199,8 +199,13 @@ select:focus-visible {
 
 .panel-surface {
   background: var(--panel);
-  border: 1px solid rgba(116, 145, 185, 0.12);
+  border: 1px solid rgba(116, 145, 185, 0.14);
   border-radius: var(--r);
+}
+
+html[data-theme="light"] .panel-surface {
+  border-color: rgba(110, 126, 160, 0.22);
+  box-shadow: 0 3px 14px -4px rgba(20, 28, 48, 0.08), 0 1px 2px rgba(20, 28, 48, 0.04);
 }
 
 .hud-toast {

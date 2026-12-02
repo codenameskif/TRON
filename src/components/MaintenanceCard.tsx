@@ -203,7 +203,7 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
               title={slot.title}
               aria-label={`${slot.ariaLabel}: ${slot.valueText}`}
               tabIndex={showCards ? 0 : -1}
-              className="anim-widget-enter group relative flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 min-h-[58px] rounded-xl bg-[var(--panel2)] text-[var(--text)] hover:brightness-105 active:scale-95 transition-all"
+              className="anim-widget-enter group relative flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 min-h-[58px] rounded-xl bg-[var(--panel2)] text-[var(--text)] hover:bg-[var(--field)] active:scale-95 transition-all"
             >
               <span
                 aria-hidden="true"
@@ -301,7 +301,7 @@ export const MaintenanceCard: React.FC<MaintenanceCardProps> = ({
         tabIndex={isBannerActive ? 0 : -1}
         aria-live="polite"
         aria-label={banner ? `${banner.title}${banner.sub ? `: ${banner.sub}` : ''}` : undefined}
-        className={`absolute inset-2 z-20 rounded-xl bg-[var(--panel2)] flex items-center px-3 py-2 text-left hover:brightness-105 active:scale-[0.99] transition-all duration-300 ${
+        className={`absolute inset-2 z-20 rounded-xl bg-[var(--panel2)] flex items-center px-3 py-2 text-left hover:bg-[var(--field)] active:scale-[0.99] transition-all duration-300 ${
           isBannerActive ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-4 pointer-events-none'
         }`}
       >
