@@ -31,6 +31,7 @@ import {
 } from '../services/obdService';
 import type { CustomPidDef, ObdStateSnapshot, Prefs } from '../types/launcher';
 import { convTemp, pad2, tempUnitLabel } from '../utils/format';
+import { evaluateObdMetricLevel } from '../utils/obdThresholds';
 import { DEFAULT_CUSTOM_PID_PRESETS } from '../utils/storage';
 import { SegmentedSwitch } from './SegmentedSwitch';
 
@@ -372,25 +373,43 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
 
                 <div className="p-4 rounded-2xl bg-[var(--panel2)]">
                   <span className="text-xs text-[var(--muted)]">Обороты</span>
-                  <div className="text-3xl font-bold tabular-nums mt-1">
-                    {fmtPidVal('rpm', obd.v.rpm)} <span className="text-sm font-normal">об/мин</span>
-                  </div>
+                  {(() => {
+                    const lvl = evaluateObdMetricLevel('rpm', obd.v.rpm, prefs.obdThresholds, prefs.obdAlertsOn !== false);
+                    const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : '';
+                    return (
+                      <div className={`text-3xl font-bold tabular-nums mt-1 ${cls}`}>
+                        {fmtPidVal('rpm', obd.v.rpm)} <span className="text-sm font-normal">об/мин</span>
+                      </div>
+                    );
+                  })()}
                   <Sparkline data={obd.h.rpm || []} />
                 </div>
 
                 <div className="p-4 rounded-2xl bg-[var(--panel2)]">
                   <span className="text-xs text-[var(--muted)]">Охлаждающая жидкость</span>
-                  <div className={`text-3xl font-bold tabular-nums mt-1 ${(obd.v.tmp ?? 0) > 105 ? 'text-[#ff5a5f]' : ''}`}>
-                    {fmtPidVal('tmp', obd.v.tmp)} <span className="text-sm font-normal">{tuLabel}</span>
-                  </div>
+                  {(() => {
+                    const lvl = evaluateObdMetricLevel('coolant', obd.v.tmp, prefs.obdThresholds, prefs.obdAlertsOn !== false);
+                    const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : '';
+                    return (
+                      <div className={`text-3xl font-bold tabular-nums mt-1 ${cls}`}>
+                        {fmtPidVal('tmp', obd.v.tmp)} <span className="text-sm font-normal">{tuLabel}</span>
+                      </div>
+                    );
+                  })()}
                   <Sparkline data={obd.h.tmp || []} />
                 </div>
 
                 <div className="p-4 rounded-2xl bg-[var(--panel2)]">
                   <span className="text-xs text-[var(--muted)]">Бортсеть</span>
-                  <div className={`text-3xl font-bold tabular-nums mt-1 ${obd.v.volt != null && obd.v.volt < 11.8 ? 'text-[#ff5a5f]' : ''}`}>
-                    {fmtPidVal('volt', obd.v.volt)} <span className="text-sm font-normal">В</span>
-                  </div>
+                  {(() => {
+                    const lvl = evaluateObdMetricLevel('voltage', obd.v.volt, prefs.obdThresholds, prefs.obdAlertsOn !== false);
+                    const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : '';
+                    return (
+                      <div className={`text-3xl font-bold tabular-nums mt-1 ${cls}`}>
+                        {fmtPidVal('volt', obd.v.volt)} <span className="text-sm font-normal">В</span>
+                      </div>
+                    );
+                  })()}
                   <Sparkline data={obd.h.volt || []} />
                 </div>
               </div>
@@ -452,10 +471,16 @@ export const TelemetryModal: React.FC<TelemetryModalProps> = ({
                 {gridPids.map((p) => {
                   const val = obd.v[p.k];
                   const mm = fmtMinMax(p.k);
+                  const thKey =
+                    p.k === 'load' || p.k === 'iat' || p.k === 'fuel' || p.k === 'stft' || p.k === 'ltft' || p.k === 'oil'
+                      ? p.k
+                      : null;
+                  const lvl = thKey ? evaluateObdMetricLevel(thKey, val, prefs.obdThresholds, prefs.obdAlertsOn !== false) : 'ok';
+                  const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : '';
                   return (
                     <div key={p.k} className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
                       <span className="text-xs text-[var(--muted)]">{p.n}</span>
-                      <div className="text-xl font-bold tabular-nums mt-1">
+                      <div className={`text-xl font-bold tabular-nums mt-1 ${cls}`}>
                         {fmtPidVal(p.k, val)} <span className="text-xs font-normal text-[var(--muted)]">{pidUnit(p.k)}</span>
                       </div>
                       {mm && <span className="text-[0.6875rem] text-[var(--muted)] tabular-nums mt-0.5">{mm}</span>}

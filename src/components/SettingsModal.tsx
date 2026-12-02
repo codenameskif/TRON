@@ -33,6 +33,7 @@ import {
   Lock,
   Map as MapIcon,
   MapPin,
+  Minus,
   Music,
   Navigation,
   Palette,
@@ -76,6 +77,9 @@ import type {
   MaintenanceTrackMode,
   MapColorMode,
   MapProviderMode,
+  ObdAlertThresholds,
+  ObdEventLogEntry,
+  ObdThresholdKey,
   OsmTileSource,
   Prefs,
   StatusBarIconId,
@@ -108,12 +112,33 @@ import {
 } from '../utils/offlineMapService';
 import {
   ACCENTS,
+  CURRENCY_OPTIONS,
   DEFAULT_STATUS_BAR_HIDDEN_ICONS,
   DEFAULT_STATUS_BAR_ICON_ORDER,
   FONT_SCALE_PRESETS,
+  LANGUAGE_OPTIONS,
+  getCurrencySymbol,
+  loadAutoBackupMeta,
   normalizeStatusBarConfig,
+  writeAutoBackupSnapshot,
 } from '../utils/storage';
 import { DEFAULT_CITY, searchCities } from '../utils/weather';
+import { convTemp, tempUnitLabel } from '../utils/format';
+import {
+  MAX_OBD_EVENT_REPORTS,
+  formatObdEventDate,
+  formatObdEventDuration,
+  formatObdEventTime,
+  formatObdEventValue,
+  getObdEventMetricLabel,
+} from '../utils/obdEventLog';
+import {
+  OBD_THRESHOLD_ITEMS,
+  areObdThresholdsDefault,
+  createDefaultObdThresholds,
+  formatObdThresholdSummary,
+  normalizeObdThresholds,
+} from '../utils/obdThresholds';
 import { classifyFps, measureFps } from '../utils/perf';
 import { playSpeedLimitBeep, primeAlertAudio } from '../utils/soundAlert';
 import { MaintenanceIcon } from './MaintenanceIcon';
@@ -133,7 +158,7 @@ import {
   refreshWebAppServiceWorker,
 } from '../utils/githubUpdate';
 
-export type SettingsCategory = 'view' | 'bar' | 'wx' | 'media' | 'maint' | 'safe' | 'apk';
+export type SettingsCategory = 'view' | 'bar' | 'wx' | 'media' | 'maint' | 'safe' | 'system' | 'apk';
 
 type MaintWizardStep = 'preset' | 'customTitle' | 'icon' | 'mode' | 'mileage' | 'time' | 'date';
 
@@ -195,6 +220,8 @@ interface SettingsModalProps {
   onStartDrivingTest: () => void;
   onRefreshAndroidApps?: () => void;
   onGrantMediaAccess?: () => void;
+  obdEventLog?: ObdEventLogEntry[];
+  onClearObdEventLog?: () => void;
   onToast: (msg: string, opts?: { sev?: 'bad' | 'warn' | 'ok' | 'info' }) => void;
 }
 
@@ -205,6 +232,7 @@ const SETTINGS_CATS: { id: SettingsCategory; label: string; icon: React.ReactNod
   { id: 'media', label: 'Музыка', icon: <Music className="w-4 h-4" /> },
   { id: 'maint', label: 'Обслуживание', icon: <Car className="w-4 h-4" /> },
   { id: 'safe', label: 'Безопасность', icon: <Shield className="w-4 h-4" /> },
+  { id: 'system', label: 'Система', icon: <Cpu className="w-4 h-4" /> },
   { id: 'apk', label: 'О программе', icon: <Info className="w-4 h-4" /> },
 ];
 
@@ -239,6 +267,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
   onStartDrivingTest,
   onRefreshAndroidApps,
   onGrantMediaAccess,
+  obdEventLog = [],
+  onClearObdEventLog,
   onToast,
 }) => {
   const [cat, setCat] = useState<SettingsCategory>(initialCat);
@@ -283,45 +313,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [refreshingWeb, setRefreshingWeb] = useState(false);
+  const [showLangPicker, setShowLangPicker] = useState(false);
+  const [autoBackupMeta, setAutoBackupMeta] = useState<{ savedAt: number } | null>(() => loadAutoBackupMeta());
+  const [editingThresholdKey, setEditingThresholdKey] = useState<ObdThresholdKey | null>(null);
+  const obdThresholds = React.useMemo(
+    () => normalizeObdThresholds(prefs.obdThresholds),
+    [prefs.obdThresholds]
+  );
 
   const wasOpenRef = useRef(open);
 
-  const handleCheckGitHubUpdates = React.useCallback(
-    async (silent = false) => {
-      if (checkingUpdate) return;
-      setCheckingUpdate(true);
-      setUpdateError(null);
-      try {
-        const info = await checkGitHubUpdate(currentAppVersion);
-        setUpdateInfo(info);
-        if (!silent) {
-          if (info.hasUpdate) {
-            onToast(`Доступно обновление ${info.latestVersion}`, { sev: 'ok' });
-          } else if (info.source === 'commit') {
-            onToast('Репозиторий проверен: публичных релизов пока нет', { sev: 'info' });
-          } else {
-            onToast(`Установлена актуальная версия (${currentAppVersion})`, { sev: 'ok' });
-          }
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Не удалось проверить обновления с GitHub';
-        setUpdateError(msg);
-        if (!silent) onToast(msg, { sev: 'warn' });
-      } finally {
-        setCheckingUpdate(false);
+  const handleCheckGitHubUpdates = React.useCallback(async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const info = await checkGitHubUpdate(currentAppVersion);
+      setUpdateInfo(info);
+      if (info.hasUpdate) {
+        onToast(`Доступно обновление ${info.latestVersion}`, { sev: 'ok' });
+      } else if (info.source === 'commit') {
+        onToast('Репозиторий проверен: публичных релизов пока нет', { sev: 'info' });
+      } else {
+        onToast(`Установлена актуальная версия (${currentAppVersion})`, { sev: 'ok' });
       }
-    },
-    [checkingUpdate, currentAppVersion, onToast]
-  );
-
-  React.useEffect(() => {
-    if (!open || cat !== 'apk') return;
-    const stale = !updateInfo || Date.now() - updateInfo.checkedAt > 30 * 60 * 1000;
-    if (stale) {
-      void handleCheckGitHubUpdates(true);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Не удалось проверить обновления с GitHub';
+      setUpdateError(msg);
+      onToast(msg, { sev: 'warn' });
+    } finally {
+      setCheckingUpdate(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, cat]);
+  }, [checkingUpdate, currentAppVersion, onToast]);
 
   const refreshOfflineStats = React.useCallback(() => {
     getOfflineTilesStats().then(setOfflineCacheStats);
@@ -337,6 +360,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
       setOsmTileKeyInput(prefs.map.osmTileApiKey);
       setMaintWizard(null);
       setSelectedCustomId(null);
+      setEditingThresholdKey(null);
+      setShowLangPicker(false);
+      setAutoBackupMeta(loadAutoBackupMeta());
     }
     wasOpenRef.current = open;
   }, [
@@ -400,7 +426,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `autodash-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `tron-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     onToast('Резервная копия сохранена', { sev: 'ok' });
@@ -411,7 +437,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
     if (!f) return;
     try {
       const txt = await f.text();
-      const parsed = JSON.parse(txt) as Partial<Prefs>;
+      const raw = JSON.parse(txt) as Partial<Prefs> & { prefs?: Partial<Prefs> };
+      const parsed = raw?.prefs && typeof raw.prefs === 'object' ? raw.prefs : raw;
       if (!parsed || typeof parsed !== 'object' || !parsed.m || !parsed.st) {
         onToast('Некорректный файл резервной копии', { sev: 'bad' });
         return;
@@ -589,12 +616,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
 
           {/* Main Content */}
           <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[var(--panel)]">
-            <div className="hidden md:flex items-center gap-2.5 px-6 py-3.5 border-b border-[var(--bd)] shrink-0">
-              <span className="text-[var(--blue)]">{activeCat?.icon}</span>
-              <h4 className="text-base font-semibold">{activeCat?.label}</h4>
-            </div>
-
             <div ref={contentScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6">
+              <input ref={fileRef} type="file" accept="application/json" onChange={handleImportJson} className="hidden" />
               <div className="max-w-3xl mx-auto space-y-4 pb-4">
             {cat === 'view' && (
               <>
@@ -988,8 +1011,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                       onChange={(v) => onUpdatePrefs((p) => ({ ...p, st: { ...p.st, wc: v ? 1 : 0 } }))}
                     />
                   </>
-                ) : (
+                ) : (() => {
+                  const activeOrder = iconOrder.filter((id) => !hiddenSet.has(id) && STATUS_ICON_META[id]);
+                  return (
                   <div className="space-y-4">
+                    <div className="p-3 rounded-2xl bg-[var(--bg)]/70 border border-[var(--bd)] space-y-2">
+                      <div className="flex items-center justify-between text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
+                        <span>Текущий порядок в строке</span>
+                        <span className="tabular-nums">{activeOrder.length} активн.</span>
+                      </div>
+                      {activeOrder.length > 0 ? (
+                        <div className="flex items-center gap-3 overflow-x-auto no-scrollbar py-0.5 text-[var(--text)]">
+                          {activeOrder.map((id) => (
+                            <span
+                              key={id}
+                              title={STATUS_ICON_META[id].label}
+                              className="inline-flex items-center shrink-0 opacity-90"
+                            >
+                              {STATUS_ICON_META[id].icon}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-[var(--dim)]">Все значки скрыты</p>
+                      )}
+                    </div>
+
                     <div className="grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
@@ -1045,7 +1092,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                     </div>
 
                     {(() => {
-                      const activeOrder = iconOrder.filter((id) => !hiddenSet.has(id) && STATUS_ICON_META[id]);
                       const systemIds = iconOrder.filter((id) => STATUS_ICON_META[id]?.group === 'system');
                       const obdIds = iconOrder.filter((id) => STATUS_ICON_META[id]?.group === 'obd');
 
@@ -1115,28 +1161,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
 
                       return (
                         <div className="space-y-5">
-                          <div className="p-3 rounded-2xl bg-[var(--bg)]/70 border border-[var(--bd)] space-y-2">
-                            <div className="flex items-center justify-between text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
-                              <span>Текущий порядок в строке</span>
-                              <span className="tabular-nums">{activeOrder.length} активн.</span>
-                            </div>
-                            {activeOrder.length > 0 ? (
-                              <div className="flex items-center gap-3 overflow-x-auto no-scrollbar py-0.5 text-[var(--text)]">
-                                {activeOrder.map((id) => (
-                                  <span
-                                    key={id}
-                                    title={STATUS_ICON_META[id].label}
-                                    className="inline-flex items-center shrink-0 opacity-90"
-                                  >
-                                    {STATUS_ICON_META[id].icon}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : (
-                              <p className="text-xs text-[var(--dim)]">Все значки скрыты</p>
-                            )}
-                          </div>
-
                           {renderIconGroup('Системные', systemIds)}
                           {renderIconGroup('OBD показатели', obdIds)}
                         </div>
@@ -1147,7 +1171,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                       Нажмите на карточку, чтобы включить или скрыть значок в строке состояния. Для изменения порядка нажмите кнопку «Порядок».
                     </p>
                   </div>
-                )}
+                  );
+                })()}
               </>
               );
             })()}
@@ -1932,33 +1957,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                     </div>
                   )}
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-1.5">
-                    <label className="block text-sm font-medium">Объём бака (литры)</label>
-                    <NumericInput
-                      value={prefs.tankLiters}
-                      min={20}
-                      max={200}
-                      fallback={55}
-                      ariaLabel="Объём бака (литры)"
-                      onCommit={(val) => setField('tankLiters', val)}
-                      className="w-full px-3.5 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm tabular-nums"
-                    />
-                  </div>
-                  <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-1.5">
-                    <label className="block text-sm font-medium">Цена топлива за 1 л</label>
-                    <NumericInput
-                      value={prefs.fuelPrice}
-                      min={0}
-                      max={10000}
-                      fallback={0}
-                      ariaLabel="Цена топлива за 1 л"
-                      onCommit={(val) => setField('fuelPrice', val)}
-                      className="w-full px-3.5 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm tabular-nums"
-                    />
-                  </div>
-                </div>
               </>
               );
             })()}
@@ -2333,6 +2331,63 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                       }
                       className="w-full px-3 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm font-bold tabular-nums"
                     />
+                  </div>
+                </div>
+
+                {/* Tank volume, fuel price & currency */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-1.5">
+                    <label className="block text-sm font-medium">Объём бака (литры)</label>
+                    <NumericInput
+                      value={prefs.tankLiters}
+                      min={20}
+                      max={200}
+                      fallback={55}
+                      ariaLabel="Объём бака (литры)"
+                      onCommit={(val) => setField('tankLiters', val)}
+                      className="w-full px-3.5 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm tabular-nums"
+                    />
+                  </div>
+                  <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-1.5">
+                    <label className="block text-sm font-medium">
+                      Цена топлива за 1 л ({getCurrencySymbol(prefs.currency)})
+                    </label>
+                    <NumericInput
+                      value={prefs.fuelPrice}
+                      min={0}
+                      max={100000}
+                      fallback={0}
+                      ariaLabel="Цена топлива за 1 л"
+                      onCommit={(val) => setField('fuelPrice', val)}
+                      className="w-full px-3.5 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)] text-sm tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[var(--panel2)] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium">Валюта расчётов</span>
+                    <span className="text-xs text-[var(--muted)]">{prefs.currency}</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {CURRENCY_OPTIONS.map((c) => {
+                      const active = prefs.currency === c.code;
+                      return (
+                        <button
+                          key={c.code}
+                          type="button"
+                          onClick={() => setField('currency', c.code)}
+                          className={`min-h-[44px] px-3 py-2 rounded-xl border flex items-center gap-2 text-left transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-[var(--blue)]/15 border-[var(--blue)] text-[var(--text)]'
+                              : 'bg-[var(--field)] border-[var(--bd)] text-[var(--muted)] hover:text-[var(--text)]'
+                          }`}
+                        >
+                          <b className="text-sm font-bold shrink-0">{c.symbol}</b>
+                          <span className="text-xs font-medium truncate">{c.name}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -2776,7 +2831,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                     >
                       <Upload className="w-3.5 h-3.5" /> Импорт
                     </button>
-                    <input ref={fileRef} type="file" accept="application/json" onChange={handleImportJson} className="hidden" />
                   </div>
                 </div>
               </>
@@ -2891,8 +2945,361 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                     Проверить
                   </button>
                 </div>
+
+                {/* OBD alert thresholds */}
+                {(() => {
+                  const obdAlertsOn = prefs.obdAlertsOn !== false;
+                  return (
+                    <div className="space-y-4 pt-1">
+                      <div className="space-y-2.5">
+                        <div className="rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] px-4 py-3.5 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <b className="block text-sm font-semibold text-[var(--text)]">Оповещать о показателях</b>
+                            <small className="block text-xs text-[var(--muted)] mt-0.5 leading-snug">
+                              Уведомления, цветовое выделение и запись событий при выходе параметров OBD за пороги
+                            </small>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={obdAlertsOn}
+                            aria-label="Оповещать о показателях OBD"
+                            onClick={() => {
+                              const next = !obdAlertsOn;
+                              if (!next) setEditingThresholdKey(null);
+                              setField('obdAlertsOn', next);
+                              onToast(
+                                next ? 'Оповещения по показателям OBD включены' : 'Оповещения по показателям OBD выключены',
+                                { sev: next ? 'ok' : 'info' }
+                              );
+                            }}
+                            className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+                              obdAlertsOn ? 'bg-[var(--blue)]' : 'bg-[var(--track)]'
+                            }`}
+                          >
+                            <span
+                              className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow transition-transform ${
+                                obdAlertsOn ? 'translate-x-5' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 px-1 pt-0.5">
+                          <span className="text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)]">
+                            Когда каждый показатель подаёт сигнал
+                          </span>
+                          {obdAlertsOn && !areObdThresholdsDefault(obdThresholds) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onUpdatePrefs((p) => ({
+                                  ...p,
+                                  obdThresholds: createDefaultObdThresholds(),
+                                }));
+                                onToast('Пороги сигналов сброшены по умолчанию', { sev: 'info' });
+                              }}
+                              className="text-xs font-medium text-[var(--blue)] hover:underline"
+                            >
+                              Сбросить все
+                            </button>
+                          )}
+                        </div>
+
+                        <div
+                          className={`rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] divide-y divide-[var(--bd)]/60 overflow-hidden transition-opacity ${
+                            obdAlertsOn ? '' : 'opacity-45'
+                          }`}
+                        >
+                          {OBD_THRESHOLD_ITEMS.map((item) => {
+                            const summary = formatObdThresholdSummary(item.key, obdThresholds, prefs.wu, true);
+                            return (
+                              <button
+                                key={item.key}
+                                type="button"
+                                disabled={!obdAlertsOn}
+                                aria-disabled={!obdAlertsOn}
+                                onClick={() => {
+                                  if (!obdAlertsOn) return;
+                                  setEditingThresholdKey(item.key);
+                                }}
+                                className={`w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors ${
+                                  obdAlertsOn ? 'hover:bg-[var(--field)]/60 cursor-pointer' : 'cursor-not-allowed'
+                                }`}
+                              >
+                                <span className="text-sm font-medium truncate text-[var(--text)]">
+                                  {item.label}
+                                </span>
+                                <span className="flex items-center gap-2 shrink-0">
+                                  <span className="text-xs sm:text-sm tabular-nums text-[var(--muted)]">
+                                    {summary}
+                                  </span>
+                                  {obdAlertsOn ? (
+                                    <ChevronRight className="w-4 h-4 text-[var(--muted)] shrink-0" />
+                                  ) : (
+                                    <Lock className="w-3.5 h-3.5 text-[var(--muted)] shrink-0" />
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Event Log (max 3 reports) */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2 px-1">
+                          <span className="text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)]">
+                            Журнал событий
+                          </span>
+                          <div className="flex items-center gap-3">
+                            <span className="text-[0.7rem] tabular-nums text-[var(--muted)]">
+                              {obdEventLog.length} / {MAX_OBD_EVENT_REPORTS}
+                            </span>
+                            {obdEventLog.length > 0 && onClearObdEventLog && (
+                              <button
+                                type="button"
+                                onClick={onClearObdEventLog}
+                                className="text-xs font-medium text-[var(--blue)] hover:underline"
+                              >
+                                Очистить
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {!obdAlertsOn && (
+                          <div className="px-3.5 py-2.5 rounded-xl bg-[var(--panel2)] border border-[var(--bd)] text-xs text-[var(--muted)]">
+                            Запись событий приостановлена — включите «Оповещать о показателях».
+                          </div>
+                        )}
+
+                        {obdEventLog.length === 0 ? (
+                          <div className="p-4 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] text-xs text-[var(--muted)]">
+                            Отклонений параметров OBD пока не зафиксировано. Здесь сохраняются до 3 последних отчётов.
+                          </div>
+                        ) : (
+                          <div className="space-y-2.5">
+                            {obdEventLog.slice(0, MAX_OBD_EVENT_REPORTS).map((entry) => {
+                              const peakLabel =
+                                entry.direction === 'low' ? 'Минимальное значение' : 'Максимальное значение';
+                              return (
+                                <div
+                                  key={entry.id}
+                                  className="p-4 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] space-y-2"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                      <span
+                                        className={`w-2 h-2 rounded-full shrink-0 ${
+                                          entry.severity === 'bad' ? 'bg-[#ff5a5f]' : 'bg-[#f5b82e]'
+                                        }`}
+                                      />
+                                      <b className="text-sm font-semibold tabular-nums text-[var(--text)]">
+                                        {formatObdEventDate(entry.startedAt)}
+                                      </b>
+                                      <span className="text-xs tabular-nums text-[var(--muted)]">
+                                        {formatObdEventTime(entry.startedAt)}
+                                      </span>
+                                    </div>
+                                    {entry.active && (
+                                      <span className="px-2 py-0.5 rounded-md bg-[#ff5a5f]/15 text-[#ff5a5f] text-[0.6875rem] font-medium">
+                                        Идёт сейчас
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <ul className="space-y-1 text-xs sm:text-sm text-[var(--text)]/90 pl-0.5">
+                                    <li>
+                                      <span className="text-[var(--muted)]">- {getObdEventMetricLabel(entry.metricKey)}:</span>{' '}
+                                      <span className="font-medium tabular-nums">
+                                        {formatObdEventValue(entry.metricKey, entry.triggerValue, prefs.wu)}.
+                                      </span>
+                                    </li>
+                                    <li>
+                                      <span className="text-[var(--muted)]">- Продолжительность:</span>{' '}
+                                      <span className="font-medium tabular-nums">
+                                        {formatObdEventDuration(entry.durationSec)}.
+                                      </span>
+                                    </li>
+                                    <li>
+                                      <span className="text-[var(--muted)]">- {peakLabel}:</span>{' '}
+                                      <span
+                                        className={`font-semibold tabular-nums ${
+                                          entry.severity === 'bad' ? 'text-[#ff5a5f]' : 'text-[#f5b82e]'
+                                        }`}
+                                      >
+                                        {formatObdEventValue(entry.metricKey, entry.peakValue, prefs.wu)}.
+                                      </span>
+                                    </li>
+                                    <li>
+                                      <span className="text-[var(--muted)]">- Событие:</span>{' '}
+                                      <span className="font-medium">{entry.eventLabel}.</span>
+                                    </li>
+                                  </ul>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </>
             )}
+
+            {cat === 'system' && (() => {
+              const langCode = prefs.lang ?? 'auto';
+              const selectedLang = LANGUAGE_OPTIONS.find((l) => l.code === langCode) || LANGUAGE_OPTIONS[0];
+              const sysLangPrefix =
+                typeof navigator !== 'undefined' ? (navigator.language || 'ru').slice(0, 2).toLowerCase() : 'ru';
+              const sysLangLabel =
+                sysLangPrefix === 'en'
+                  ? 'English'
+                  : sysLangPrefix === 'kk'
+                  ? 'Қазақша'
+                  : sysLangPrefix === 'uk'
+                  ? 'Українська'
+                  : 'Русский';
+              const langRightLabel = langCode === 'auto' ? sysLangLabel : selectedLang.label;
+              const autoOn = Boolean(prefs.autoBackup);
+
+              return (
+                <div className="space-y-5">
+                  {/* Language */}
+                  <div className="space-y-2">
+                    <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                      Язык
+                    </span>
+                    <div className="rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setShowLangPicker(true)}
+                        className="w-full min-h-[58px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--field)]/60 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <b className="block text-sm font-semibold text-[var(--text)]">Язык</b>
+                          <small className="block text-xs text-[var(--muted)] mt-0.5">{selectedLang.sub}</small>
+                        </div>
+                        <span className="flex items-center gap-2 shrink-0 text-sm text-[var(--muted)]">
+                          <span>{langRightLabel}</span>
+                          <ChevronRight className="w-4 h-4 shrink-0" />
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Backup */}
+                  <div className="space-y-2">
+                    <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                      Резервная копия
+                    </span>
+                    <div className="rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] divide-y divide-[var(--bd)]/60 overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={handleExportJson}
+                        className="w-full min-h-[64px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--field)]/60 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <b className="block text-sm font-semibold text-[var(--text)]">Сохранить копию</b>
+                          <small className="block text-xs text-[var(--muted)] mt-0.5 leading-snug">
+                            Настройки, обслуживание, пробег и история автомобиля в одном файле. Ничего не загружается в интернет
+                          </small>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-[var(--muted)] shrink-0" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => fileRef.current?.click()}
+                        className="w-full min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--field)]/60 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <b className="block text-sm font-semibold text-[var(--text)]">Восстановить из копии</b>
+                          <small className="block text-xs text-[var(--muted)] mt-0.5 leading-snug">
+                            Восстановите всё после сброса экрана или перенесите на другой экран
+                          </small>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-[var(--muted)] shrink-0" />
+                      </button>
+
+                      <div className="min-h-[60px] px-4 py-3.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <b className="block text-sm font-semibold text-[var(--text)]">Автоматическая копия</b>
+                          <small className="block text-xs text-[var(--muted)] mt-0.5 leading-snug">
+                            При каждом изменении копия обновляется на устройстве
+                            {autoOn && autoBackupMeta
+                              ? ` · сохранено ${new Date(autoBackupMeta.savedAt).toLocaleTimeString('ru-RU', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}`
+                              : ''}
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={autoOn}
+                          aria-label="Автоматическая копия"
+                          onClick={() => {
+                            const next = !autoOn;
+                            setField('autoBackup', next);
+                            if (next) {
+                              const meta = writeAutoBackupSnapshot({ ...prefs, autoBackup: true });
+                              setAutoBackupMeta(meta);
+                              onToast('Автоматическая копия включена', { sev: 'ok' });
+                            } else {
+                              onToast('Автоматическая копия выключена', { sev: 'info' });
+                            }
+                          }}
+                          className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+                            autoOn ? 'bg-[var(--blue)]' : 'bg-[var(--track)]'
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow transition-transform ${
+                              autoOn ? 'translate-x-5' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* On startup / Default launcher */}
+                  <div className="space-y-2">
+                    <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                      При включении
+                    </span>
+                    <div className="rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!openAndroidHomeChooser()) {
+                            onToast('Доступно только внутри собранного Android APK', { sev: 'info' });
+                          }
+                        }}
+                        className="w-full min-h-[58px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--field)]/60 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <b className="block text-sm font-semibold text-[var(--text)]">Лаунчер по умолчанию</b>
+                          <small className="block text-xs text-[var(--muted)] mt-0.5">
+                            Тот, что появляется при включении и при нажатии «Домой»
+                          </small>
+                        </div>
+                        <span className="flex items-center gap-2 shrink-0 text-xs sm:text-sm text-[var(--muted)] max-w-[42%]">
+                          <span className="truncate">
+                            {isAndroidApk() ? 'Нажмите, чтобы сменить' : 'Только Android APK'}
+                          </span>
+                          <ChevronRight className="w-4 h-4 shrink-0" />
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {cat === 'apk' && (
               <>
@@ -2946,7 +3353,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                     <button
                       type="button"
                       disabled={checkingUpdate}
-                      onClick={() => void handleCheckGitHubUpdates(false)}
+                      onClick={() => void handleCheckGitHubUpdates()}
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--blue)] text-[var(--onb)] text-xs sm:text-sm font-medium disabled:opacity-60 transition shrink-0"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
@@ -3660,6 +4067,344 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
           </div>
         );
       })()}
+
+      {editingThresholdKey && prefs.obdAlertsOn !== false && (() => {
+        const meta = OBD_THRESHOLD_ITEMS.find((x) => x.key === editingThresholdKey);
+        if (!meta) return null;
+
+        const updateThresholds = (updater: (prev: ObdAlertThresholds) => ObdAlertThresholds) => {
+          onUpdatePrefs((p) => ({
+            ...p,
+            obdThresholds: normalizeObdThresholds(updater(normalizeObdThresholds(p.obdThresholds))),
+          }));
+        };
+
+        const unitStr = meta.isTemp ? tempUnitLabel(prefs.wu) : meta.unit;
+        const prefixStr = meta.mode === 'low' ? '< ' : meta.mode === 'abs' ? '±' : '';
+        const isFahrenheit = Boolean(meta.isTemp && prefs.wu === 'f');
+        const toDisplay = (celsiusOrVal: number) =>
+          isFahrenheit ? Math.round(convTemp(celsiusOrVal, 'f')) : celsiusOrVal;
+        const fromDisplay = (dispVal: number) =>
+          isFahrenheit ? Math.round(((dispVal - 32) * 5) / 9) : dispVal;
+        const dispMin = toDisplay(meta.min);
+        const dispMax = toDisplay(meta.max);
+
+        const renderStepperCard = (
+          label: string,
+          toneClass: string,
+          val: number,
+          min: number,
+          max: number,
+          step: number,
+          decimals: number,
+          onCommitVal: (next: number) => void
+        ) => {
+          const roundStep = (n: number) => {
+            const clamped = Math.min(max, Math.max(min, n));
+            const factor = Math.pow(10, decimals);
+            return Math.round(clamped * factor) / factor;
+          };
+          return (
+            <div className="p-3.5 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-xs font-semibold ${toneClass}`}>{label}</span>
+                <span className="text-xs text-[var(--muted)]">{unitStr}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label={`${label}: уменьшить`}
+                  onClick={() => onCommitVal(roundStep(val - step))}
+                  className="min-w-[44px] min-h-[44px] rounded-xl bg-[var(--field)] border border-[var(--bd)] hover:border-[var(--blue)] grid place-items-center shrink-0"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <div className="flex-1 min-w-0 flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-[var(--field)] border border-[var(--bd)]">
+                  {prefixStr && <span className="text-sm font-semibold text-[var(--muted)]">{prefixStr}</span>}
+                  <NumericInput
+                    value={val}
+                    min={min}
+                    max={max}
+                    allowDecimal={decimals > 0}
+                    fallback={val}
+                    ariaLabel={label}
+                    onCommit={(v) => onCommitVal(roundStep(v))}
+                    className="w-full bg-transparent text-center text-base font-bold tabular-nums outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  aria-label={`${label}: увеличить`}
+                  onClick={() => onCommitVal(roundStep(val + step))}
+                  className="min-w-[44px] min-h-[44px] rounded-xl bg-[var(--field)] border border-[var(--bd)] hover:border-[var(--blue)] grid place-items-center shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          );
+        };
+
+        return (
+          <div
+            className="fixed inset-0 z-[70] bg-black/75 grid place-items-center p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setEditingThresholdKey(null);
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={meta.label}
+              className="anim-modal w-full max-w-md rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl overflow-hidden flex flex-col"
+            >
+              <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--bd)]">
+                <div className="min-w-0">
+                  <h4 className="text-base font-semibold truncate">{meta.label}</h4>
+                  <p className="text-xs text-[var(--muted)] mt-0.5">{meta.hint}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingThresholdKey(null)}
+                  aria-label="Закрыть настройку порога"
+                  className="grid place-items-center w-9 h-9 rounded-xl bg-[var(--panel2)] hover:opacity-80 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-3.5 max-h-[70dvh] overflow-y-auto">
+                {meta.mode === 'range' ? (
+                  <div className="space-y-3">
+                    <div className="space-y-2">
+                      <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                        Повышенное напряжение (перезаряд)
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {renderStepperCard(
+                          'Предупреждение',
+                          'text-[#f5b82e]',
+                          obdThresholds.voltage.highWarn,
+                          13.0,
+                          18.0,
+                          0.1,
+                          1,
+                          (next) =>
+                            updateThresholds((prev) => ({
+                              ...prev,
+                              voltage: {
+                                ...prev.voltage,
+                                highWarn: next,
+                                highCrit: Math.max(next, prev.voltage.highCrit),
+                              },
+                            }))
+                        )}
+                        {renderStepperCard(
+                          'Критично',
+                          'text-[#ff5a5f]',
+                          obdThresholds.voltage.highCrit,
+                          13.0,
+                          18.0,
+                          0.1,
+                          1,
+                          (next) =>
+                            updateThresholds((prev) => ({
+                              ...prev,
+                              voltage: {
+                                ...prev.voltage,
+                                highCrit: next,
+                                highWarn: Math.min(next, prev.voltage.highWarn),
+                              },
+                            }))
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <span className="block text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)] px-1">
+                        Пониженное напряжение (&lt;)
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {renderStepperCard(
+                          'Предупреждение',
+                          'text-[#f5b82e]',
+                          obdThresholds.voltage.lowWarn,
+                          9.0,
+                          13.5,
+                          0.1,
+                          1,
+                          (next) =>
+                            updateThresholds((prev) => ({
+                              ...prev,
+                              voltage: {
+                                ...prev.voltage,
+                                lowWarn: next,
+                                lowCrit: Math.min(next, prev.voltage.lowCrit),
+                              },
+                            }))
+                        )}
+                        {renderStepperCard(
+                          'Критично',
+                          'text-[#ff5a5f]',
+                          obdThresholds.voltage.lowCrit,
+                          9.0,
+                          13.5,
+                          0.1,
+                          1,
+                          (next) =>
+                            updateThresholds((prev) => ({
+                              ...prev,
+                              voltage: {
+                                ...prev.voltage,
+                                lowCrit: next,
+                                lowWarn: Math.max(next, prev.voltage.lowWarn),
+                              },
+                            }))
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  (() => {
+                    const pairKey = editingThresholdKey as Exclude<ObdThresholdKey, 'voltage'>;
+                    const pair = obdThresholds[pairKey];
+                    const warnDisp = toDisplay(pair.warn);
+                    const critDisp = toDisplay(pair.crit);
+                    return (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {renderStepperCard(
+                          'Предупреждение',
+                          'text-[#f5b82e]',
+                          warnDisp,
+                          dispMin,
+                          dispMax,
+                          meta.step,
+                          meta.decimals,
+                          (nextDisp) => {
+                            const nextVal = fromDisplay(nextDisp);
+                            updateThresholds((prev) => {
+                              const cur = prev[pairKey];
+                              const nextCrit =
+                                meta.mode === 'low'
+                                  ? Math.min(nextVal, cur.crit)
+                                  : Math.max(nextVal, cur.crit);
+                              return {
+                                ...prev,
+                                [pairKey]: { ...cur, warn: nextVal, crit: nextCrit },
+                              };
+                            });
+                          }
+                        )}
+                        {renderStepperCard(
+                          'Критично',
+                          'text-[#ff5a5f]',
+                          critDisp,
+                          dispMin,
+                          dispMax,
+                          meta.step,
+                          meta.decimals,
+                          (nextDisp) => {
+                            const nextVal = fromDisplay(nextDisp);
+                            updateThresholds((prev) => {
+                              const cur = prev[pairKey];
+                              const nextWarn =
+                                meta.mode === 'low'
+                                  ? Math.max(nextVal, cur.warn)
+                                  : Math.min(nextVal, cur.warn);
+                              return {
+                                ...prev,
+                                [pairKey]: { ...cur, warn: nextWarn, crit: nextVal },
+                              };
+                            });
+                          }
+                        )}
+                      </div>
+                    );
+                  })()
+                )}
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-[var(--bd)] flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const def = createDefaultObdThresholds();
+                    updateThresholds((prev) => ({
+                      ...prev,
+                      [editingThresholdKey]: def[editingThresholdKey],
+                    }));
+                  }}
+                  className="px-4 py-3 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)] flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  По умолчанию
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingThresholdKey(null)}
+                  className="flex-1 py-3 rounded-2xl bg-[var(--blue)] text-[var(--onb)] text-sm font-semibold"
+                >
+                  Готово
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {showLangPicker && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/75 grid place-items-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowLangPicker(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Выбор языка"
+            className="anim-modal w-full max-w-sm rounded-3xl bg-[var(--panel)] border border-[var(--bd)] shadow-2xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--bd)]">
+              <h4 className="text-base font-semibold">Язык интерфейса</h4>
+              <button
+                type="button"
+                onClick={() => setShowLangPicker(false)}
+                aria-label="Закрыть выбор языка"
+                className="grid place-items-center w-9 h-9 rounded-xl bg-[var(--panel2)] hover:opacity-80"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-3 space-y-1.5">
+              {LANGUAGE_OPTIONS.map((opt) => {
+                const active = (prefs.lang ?? 'auto') === opt.code;
+                return (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    onClick={() => {
+                      setField('lang', opt.code);
+                      setShowLangPicker(false);
+                    }}
+                    className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-3 text-left transition-colors ${
+                      active
+                        ? 'bg-[var(--blue)]/15 border border-[var(--blue)] text-[var(--text)]'
+                        : 'bg-[var(--panel2)] border border-transparent hover:bg-[var(--field)] text-[var(--text)]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <b className="block text-sm font-medium">{opt.label}</b>
+                      <small className="block text-xs text-[var(--muted)]">{opt.sub}</small>
+                    </div>
+                    {active && <Check className="w-4 h-4 text-[var(--blue)] shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 });

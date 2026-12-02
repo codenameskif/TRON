@@ -29,12 +29,13 @@ import type {
 } from '../types/launcher';
 import { convTemp, fmtDeg, fmtHour, fmtKm, fmtWind, tempUnitLabel } from '../utils/format';
 import { evaluateCustomMaintenanceItem } from '../utils/maintenance';
+import { evaluateObdMetricLevel } from '../utils/obdThresholds';
 import {
   OFFLINE_MAP_CHANGED_EVENT,
   getActiveOfflinePmtiles,
   getOfflineTilesStats,
 } from '../utils/offlineMapService';
-import { createDefaultRoadTripConfig } from '../utils/storage';
+import { createDefaultRoadTripConfig, getCurrencySymbol } from '../utils/storage';
 import {
   formatWeatherUpdated,
   getDrivingWeatherStatus,
@@ -268,7 +269,8 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
       };
     }
 
-    // 3. Battery
+    const voltLvl = evaluateObdMetricLevel('voltage', voltage, prefs.obdThresholds, prefs.obdAlertsOn !== false);
+    const vCfg = prefs.obdThresholds?.voltage;
     let batteryCard: AutoCheckCard;
     if (voltage == null) {
       batteryCard = {
@@ -279,7 +281,25 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
         icon: 'battery',
         onClick: onOpenTelemetryLive,
       };
-    } else if (voltage < 11.8) {
+    } else if (voltLvl === 'bad' && voltage > 13.5) {
+      batteryCard = {
+        id: 'battery',
+        title: `Перезаряд АКБ · ${voltage.toFixed(1)} В`,
+        subtitle: 'Проверьте регулятор генератора',
+        level: 'bad',
+        icon: 'battery',
+        onClick: onOpenTelemetryLive,
+      };
+    } else if (voltLvl === 'warn' && voltage > 13.5) {
+      batteryCard = {
+        id: 'battery',
+        title: `Повышенное напряжение · ${voltage.toFixed(1)} В`,
+        subtitle: `Порог ${vCfg ? vCfg.highWarn.toFixed(1) : '15.2'} В`,
+        level: 'warn',
+        icon: 'battery',
+        onClick: onOpenTelemetryLive,
+      };
+    } else if (voltLvl === 'bad') {
       batteryCard = {
         id: 'battery',
         title: `Низкий заряд АКБ · ${voltage.toFixed(1)} В`,
@@ -288,21 +308,12 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
         icon: 'battery',
         onClick: onOpenTelemetryLive,
       };
-    } else if (voltage < 12.2) {
+    } else if (voltLvl === 'warn') {
       batteryCard = {
         id: 'battery',
         title: `АКБ понижен · ${voltage.toFixed(1)} В`,
-        subtitle: 'Ниже нормы покоя (12.4–12.7 В)',
+        subtitle: 'Ниже нормы покоя',
         level: 'warn',
-        icon: 'battery',
-        onClick: onOpenTelemetryLive,
-      };
-    } else if (voltage > 15.0) {
-      batteryCard = {
-        id: 'battery',
-        title: `Перезаряд АКБ · ${voltage.toFixed(1)} В`,
-        subtitle: 'Проверьте регулятор генератора',
-        level: 'bad',
         icon: 'battery',
         onClick: onOpenTelemetryLive,
       };
@@ -798,7 +809,7 @@ export const RoadTripModal: React.FC<RoadTripModalProps> = ({
                   </b>
                   <span className="block text-[0.625rem] text-[var(--muted)] tabular-nums truncate">
                     {estFuelCost !== null
-                      ? `~${estFuelCost.toLocaleString('ru-RU')} ₽/₸`
+                      ? `~${estFuelCost.toLocaleString('ru-RU')} ${getCurrencySymbol(prefs.currency)}`
                       : estHours >= 2.5
                       ? 'Отдых каждые 2–3 ч'
                       : 'При ~85 км/ч'}

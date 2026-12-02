@@ -1,7 +1,9 @@
 import type {
   AppId,
   BuiltinAppId,
+  CurrencyCode,
   CustomPidDef,
+  LanguageCode,
   MapShortcut,
   MapShortcutIcon,
   Prefs,
@@ -19,6 +21,7 @@ import {
   normalizeCustomMaintenanceItems,
   normalizeTireConfig,
 } from './maintenance';
+import { createDefaultObdThresholds, normalizeObdThresholds } from './obdThresholds';
 
 export const DEFAULT_STATUS_BAR_ICON_ORDER: StatusBarIconId[] = [
   'fuel',
@@ -151,6 +154,66 @@ export const FONT_SCALE_PRESETS = [
   { idx: 3 as const, scale: 1.28, short: 'XL', pct: '128%', label: 'Максимум' },
 ] as const;
 
+export const CURRENCY_OPTIONS: { code: CurrencyCode; symbol: string; name: string }[] = [
+  { code: 'RUB', symbol: '₽', name: 'Рубль' },
+  { code: 'KZT', symbol: '₸', name: 'Тенге' },
+  { code: 'BYN', symbol: 'Br', name: 'Бел. рубль' },
+  { code: 'UAH', symbol: '₴', name: 'Гривна' },
+  { code: 'UZS', symbol: 'сум', name: 'Сум' },
+  { code: 'KGS', symbol: 'с', name: 'Сом' },
+  { code: 'USD', symbol: '$', name: 'Доллар' },
+  { code: 'EUR', symbol: '€', name: 'Евро' },
+];
+
+export function getCurrencySymbol(code?: CurrencyCode): string {
+  const found = CURRENCY_OPTIONS.find((c) => c.code === code);
+  return found ? found.symbol : '₽';
+}
+
+export const LANGUAGE_OPTIONS: { code: LanguageCode; label: string; sub: string }[] = [
+  { code: 'auto', label: 'Автоматически', sub: 'Автоматически: язык системы' },
+  { code: 'ru', label: 'Русский', sub: 'Русский интерфейс' },
+  { code: 'en', label: 'English', sub: 'English interface' },
+  { code: 'kk', label: 'Қазақша', sub: 'Қазақша интерфейс' },
+  { code: 'uk', label: 'Українська', sub: 'Український інтерфейс' },
+];
+
+export const AUTO_BACKUP_KEY = 'hu_autobackup_v1';
+
+export interface AutoBackupSnapshot {
+  savedAt: number;
+  prefs: Prefs;
+  trip: TripState;
+}
+
+export function loadAutoBackupMeta(): { savedAt: number } | null {
+  try {
+    const raw = localStorage.getItem(AUTO_BACKUP_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AutoBackupSnapshot>;
+    if (typeof parsed?.savedAt === 'number' && parsed?.prefs) {
+      return { savedAt: parsed.savedAt };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeAutoBackupSnapshot(prefs: Prefs, trip?: TripState): { savedAt: number } | null {
+  try {
+    const snap: AutoBackupSnapshot = {
+      savedAt: Date.now(),
+      prefs,
+      trip: trip ?? loadTrip(),
+    };
+    localStorage.setItem(AUTO_BACKUP_KEY, JSON.stringify(snap));
+    return { savedAt: snap.savedAt };
+  } catch {
+    return null;
+  }
+}
+
 export const APP_CATALOG: Record<BuiltinAppId, { n: string; d: string; ok?: boolean }> = {
   map: { n: 'Карты', d: 'Навигация, позиция и поиск маршрута', ok: true },
   apps: { n: 'Приложения', d: 'Все модули и программы Android', ok: true },
@@ -166,7 +229,7 @@ export const APP_CATALOG: Record<BuiltinAppId, { n: string; d: string; ok?: bool
 export const WIDGET_CATALOG: Record<WidgetKind, { n: string; s: [string, string][] }> = {
   speed: { n: 'Скорость', s: [['classic', 'Классика'], ['neon', 'Неон'], ['arc', 'Дуга'], ['digit', 'Цифры']] },
   rpm: { n: 'Обороты', s: [['neon', 'Неон'], ['digit', 'Цифры']] },
-  trip: { n: 'Поездка', s: [['cards', 'Карточки'], ['compact', 'Компактный']] },
+  trip: { n: 'Поездка', s: [['cards', 'Карточки'], ['compact', 'Компактный'], ['fuel', 'Топливо и расход']] },
   car: { n: 'Состояние авто', s: [['grid', 'Сетка'], ['list', 'Список'], ['six', '6 показателей']] },
   eco: { n: 'Эко-рейтинг', s: [['gauge', 'Шкала'], ['cards', 'Детальный']] },
   weather: { n: 'Погода', s: [['hours', 'По часам'], ['days', 'По дням']] },
@@ -400,6 +463,9 @@ export function createDefaultPrefs(): Prefs {
     wakeLock: true,
     tankLiters: 55,
     fuelPrice: 245,
+    currency: 'RUB',
+    obdAlertsOn: true,
+    obdThresholds: createDefaultObdThresholds(),
     customPids: [],
     tpmsManual: { values: [null, null, null, null], updatedAt: null },
     tpms: createDefaultTpmsConfig(),
@@ -425,6 +491,8 @@ export function createDefaultPrefs(): Prefs {
       interceptSystemMedia: true,
     },
     roadTrip: createDefaultRoadTripConfig(),
+    lang: 'auto',
+    autoBackup: false,
   };
 }
 
@@ -451,6 +519,8 @@ export function loadPrefs(): Prefs {
         w: Object.prototype.hasOwnProperty.call(WIDGET_CATALOG, parsed.wd?.w) ? parsed.wd.w : def.wd.w,
         s: { ...def.wd.s, ...(parsed.wd?.s || {}) },
       },
+      obdAlertsOn: parsed.obdAlertsOn !== false,
+      obdThresholds: normalizeObdThresholds(parsed.obdThresholds),
       customPids: Array.isArray(parsed.customPids) ? parsed.customPids : [],
       tpmsManual: parsed.tpmsManual?.values ? parsed.tpmsManual : def.tpmsManual,
       tpms: (() => {
@@ -575,6 +645,9 @@ export function loadPrefs(): Prefs {
     merged.wu = merged.wu === 'f' ? 'f' : 'c';
     merged.tankLiters = Math.min(200, Math.max(20, Number(merged.tankLiters) || 55));
     merged.fuelPrice = Math.max(0, Number(merged.fuelPrice) || 0);
+    merged.currency = CURRENCY_OPTIONS.some((c) => c.code === parsed.currency) ? parsed.currency : 'RUB';
+    merged.lang = LANGUAGE_OPTIONS.some((l) => l.code === parsed.lang) ? parsed.lang : 'auto';
+    merged.autoBackup = Boolean(parsed.autoBackup);
     merged.m.oi = Math.min(20000, Math.max(3000, Number(merged.m.oi) || 10000));
     merged.m.si = Math.min(20000, Math.max(5000, Number(merged.m.si) || 10000));
     return merged;
@@ -597,6 +670,9 @@ export function flushPendingStorage(): void {
   if (pendingPrefsWrite) {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify(pendingPrefsWrite));
+      if (pendingPrefsWrite.autoBackup) {
+        writeAutoBackupSnapshot(pendingPrefsWrite);
+      }
     } catch {
       // ignore quota errors
     }
@@ -645,6 +721,9 @@ export function savePrefs(p: Prefs, immediate = false): void {
     pendingPrefsWrite = null;
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify(snapshot));
+      if (snapshot.autoBackup) {
+        writeAutoBackupSnapshot(snapshot);
+      }
     } catch {
       // ignore quota errors
     }

@@ -12,9 +12,18 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import type { AlertItem, Prefs, TripState, WeatherData } from '../types/launcher';
+import type { AlertItem, ObdEventLogEntry, Prefs, TripState, WeatherData } from '../types/launcher';
 import { fmtDeg, fmtDuration, fmtHour, fmtKm, fmtWind } from '../utils/format';
 import { evaluateCustomMaintenanceItem } from '../utils/maintenance';
+import {
+  MAX_OBD_EVENT_REPORTS,
+  formatObdEventDate,
+  formatObdEventDuration,
+  formatObdEventTime,
+  formatObdEventValue,
+  getObdEventMetricLabel,
+} from '../utils/obdEventLog';
+import { getCurrencySymbol } from '../utils/storage';
 import { formatWeatherUpdated, getTireInfo, getWeatherView, getWeatherWarnings, weatherCodeToInfo } from '../utils/weather';
 import { MaintenanceIcon } from './MaintenanceIcon';
 import { AlertMessageIcon } from './NotificationTicker';
@@ -30,6 +39,8 @@ interface DialogsProps {
   wx: WeatherData | null;
   wxFailed: boolean;
   alerts: AlertItem[];
+  obdEventLog?: ObdEventLogEntry[];
+  onClearObdEventLog?: () => void;
   trip: TripState;
   fuelPct: number | null;
   onClose: () => void;
@@ -50,6 +61,8 @@ export const Dialogs: React.FC<DialogsProps> = ({
   wx,
   wxFailed,
   alerts,
+  obdEventLog = [],
+  onClearObdEventLog,
   trip,
   fuelPct,
   onClose,
@@ -214,43 +227,125 @@ export const Dialogs: React.FC<DialogsProps> = ({
 
   if (dialog === 'alerts') {
     return wrap(
-      'Уведомления и дорожные предупреждения',
-      alerts.length === 0 ? (
-        <div className="p-5 rounded-2xl bg-[#35d66b]/10 flex items-center gap-3 text-sm">
-          <CheckCircle2 className="w-5 h-5 text-[#35d66b]" />
-          Предупреждений по дороге, обслуживанию и ЭБУ нет.
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {alerts.map((a, idx) => (
-            <button
-              key={idx}
-              onClick={() => {
-                if (a.src === 'wx') onSelectDialog('wx');
-                else if (a.src === 'tr') onSelectDialog('tire');
-                else if (a.src === 'sv') {
-                  if (a.k === 'svc') onSelectDialog('svc');
-                  else if (a.k && a.k.startsWith('custom:')) onSelectDialog(a.k as ActiveDialogKind);
-                  else onSelectDialog('oil');
-                } else if (a.src === 'obd') {
-                  onClose();
-                  if (a.k === 'tpms') onOpenTpms();
-                  else onOpenTelemetryDtc();
-                }
-              }}
-              className="w-full p-3.5 rounded-2xl bg-[var(--panel2)] hover:opacity-90 flex items-start gap-3 text-left"
-            >
-              <span className={a.sev === 'bad' ? 'text-[#ff5a5f]' : 'text-[#f5b82e]'}>
-                <AlertMessageIcon ic={a.ic} className="w-5 h-5" />
+      'Уведомления и журнал событий',
+      <div className="space-y-4">
+        {alerts.length === 0 ? (
+          <div className="p-4 rounded-2xl bg-[#35d66b]/10 flex items-center gap-3 text-sm">
+            <CheckCircle2 className="w-5 h-5 text-[#35d66b] shrink-0" />
+            Предупреждений по дороге, обслуживанию и ЭБУ сейчас нет.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {alerts.map((a, idx) => (
+              <button
+                key={idx}
+                onClick={() => {
+                  if (a.src === 'wx') onSelectDialog('wx');
+                  else if (a.src === 'tr') onSelectDialog('tire');
+                  else if (a.src === 'sv') {
+                    if (a.k === 'svc') onSelectDialog('svc');
+                    else if (a.k && a.k.startsWith('custom:')) onSelectDialog(a.k as ActiveDialogKind);
+                    else onSelectDialog('oil');
+                  } else if (a.src === 'obd') {
+                    onClose();
+                    if (a.k === 'tpms') onOpenTpms();
+                    else onOpenTelemetryDtc();
+                  }
+                }}
+                className="w-full p-3.5 rounded-2xl bg-[var(--panel2)] hover:opacity-90 flex items-start gap-3 text-left"
+              >
+                <span className={a.sev === 'bad' ? 'text-[#ff5a5f]' : 'text-[#f5b82e]'}>
+                  <AlertMessageIcon ic={a.ic} className="w-5 h-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <b className="block text-sm font-semibold">{a.t}</b>
+                  <span className="text-xs text-[var(--muted)]">{a.s}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {obdEventLog.length > 0 && (
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <span className="text-[0.7rem] uppercase tracking-wider font-semibold text-[var(--muted)]">
+                Журнал событий ({obdEventLog.length} / {MAX_OBD_EVENT_REPORTS})
               </span>
-              <div className="min-w-0 flex-1">
-                <b className="block text-sm font-semibold">{a.t}</b>
-                <span className="text-xs text-[var(--muted)]">{a.s}</span>
-              </div>
-            </button>
-          ))}
-        </div>
-      )
+              {onClearObdEventLog && (
+                <button
+                  type="button"
+                  onClick={onClearObdEventLog}
+                  className="text-xs font-medium text-[var(--blue)] hover:underline"
+                >
+                  Очистить
+                </button>
+              )}
+            </div>
+            <div className="space-y-2">
+              {obdEventLog.slice(0, MAX_OBD_EVENT_REPORTS).map((entry) => {
+                const peakLabel =
+                  entry.direction === 'low' ? 'Минимальное значение' : 'Максимальное значение';
+                return (
+                  <div
+                    key={entry.id}
+                    className="p-3.5 rounded-2xl bg-[var(--panel2)] border border-[var(--bd)] space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            entry.severity === 'bad' ? 'bg-[#ff5a5f]' : 'bg-[#f5b82e]'
+                          }`}
+                        />
+                        <b className="text-xs sm:text-sm font-semibold tabular-nums">
+                          {formatObdEventDate(entry.startedAt)}
+                        </b>
+                        <span className="text-xs tabular-nums text-[var(--muted)]">
+                          {formatObdEventTime(entry.startedAt)}
+                        </span>
+                      </div>
+                      {entry.active && (
+                        <span className="px-2 py-0.5 rounded-md bg-[#ff5a5f]/15 text-[#ff5a5f] text-[0.6875rem] font-medium">
+                          Идёт сейчас
+                        </span>
+                      )}
+                    </div>
+                    <ul className="space-y-0.5 text-xs text-[var(--text)]/90">
+                      <li>
+                        <span className="text-[var(--muted)]">- {getObdEventMetricLabel(entry.metricKey)}:</span>{' '}
+                        <span className="font-medium tabular-nums">
+                          {formatObdEventValue(entry.metricKey, entry.triggerValue, prefs.wu)}.
+                        </span>
+                      </li>
+                      <li>
+                        <span className="text-[var(--muted)]">- Продолжительность:</span>{' '}
+                        <span className="font-medium tabular-nums">
+                          {formatObdEventDuration(entry.durationSec)}.
+                        </span>
+                      </li>
+                      <li>
+                        <span className="text-[var(--muted)]">- {peakLabel}:</span>{' '}
+                        <span
+                          className={`font-semibold tabular-nums ${
+                            entry.severity === 'bad' ? 'text-[#ff5a5f]' : 'text-[#f5b82e]'
+                          }`}
+                        >
+                          {formatObdEventValue(entry.metricKey, entry.peakValue, prefs.wu)}.
+                        </span>
+                      </li>
+                      <li>
+                        <span className="text-[var(--muted)]">- Событие:</span>{' '}
+                        <span className="font-medium">{entry.eventLabel}.</span>
+                      </li>
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -513,9 +608,11 @@ export const Dialogs: React.FC<DialogsProps> = ({
   // 'trip' dialog
   const avgSpd = trip.durationSec > 10 ? trip.distanceKm / (trip.durationSec / 3600) : 0;
   const avgCons = trip.distanceKm > 0.3 && trip.fuelUsedL > 0 ? (trip.fuelUsedL / trip.distanceKm) * 100 : null;
-  const estFuelLeft = fuelPct !== null ? (prefs.tankLiters * fuelPct) / 100 : null;
+  const clampedFuelPct = fuelPct !== null ? Math.max(0, Math.min(100, fuelPct)) : null;
+  const estFuelLeft = clampedFuelPct !== null ? (prefs.tankLiters * clampedFuelPct) / 100 : null;
   const rangeKm = estFuelLeft !== null ? Math.round((estFuelLeft / Math.max(4, avgCons ?? 8.5)) * 100) : null;
-  const tripCost = trip.fuelUsedL * prefs.fuelPrice;
+  const tripCost = prefs.fuelPrice > 0 ? trip.fuelUsedL * prefs.fuelPrice : 0;
+  const curSym = getCurrencySymbol(prefs.currency);
 
   return wrap(
     'Бортовой компьютер',
@@ -537,19 +634,25 @@ export const Dialogs: React.FC<DialogsProps> = ({
           </b>
         </div>
         <div className="p-3.5 rounded-2xl bg-[var(--panel2)]">
-          <span className="text-xs text-[var(--muted)]">Средний расход</span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-xs text-[var(--muted)]">Средний расход</span>
+            {prefs.fuelPrice > 0 && (
+              <span className="text-[0.6875rem] text-[var(--muted)] tabular-nums">{prefs.fuelPrice} {curSym}/л</span>
+            )}
+          </div>
           <b className="block text-xl font-bold tabular-nums">{avgCons !== null ? `${avgCons.toFixed(1)} л/100` : '—'}</b>
           <small className="text-xs text-[var(--muted)] tabular-nums">
-            {trip.fuelUsedL.toFixed(2)} л{tripCost > 0 ? ` · ~${Math.round(tripCost)} ₽/₸` : ''}
+            {trip.fuelUsedL.toFixed(2)} л{tripCost > 0 ? ` · ~${Math.round(tripCost).toLocaleString('ru-RU')} ${curSym}` : ''}
           </small>
         </div>
       </div>
 
-      <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex items-center justify-between">
+      <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-sm text-[var(--muted)]">
-          <Gauge className="w-4 h-4 text-[var(--blue)]" /> Оценка запаса хода
+          <Gauge className="w-4 h-4 text-[var(--blue)] shrink-0" />
+          Осталось ({clampedFuelPct !== null ? `${Math.round(clampedFuelPct)}% · ${estFuelLeft!.toFixed(1)} л` : `бак ${prefs.tankLiters} л`})
         </span>
-        <b className="text-lg font-bold tabular-nums">{rangeKm !== null ? `~${rangeKm} км` : 'Нет данных бака'}</b>
+        <b className="text-lg font-bold tabular-nums shrink-0">{rangeKm !== null ? `~${rangeKm} км` : '— км'}</b>
       </div>
 
       <div className={`grid gap-2 ${onOpenRoadTrip ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>

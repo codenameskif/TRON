@@ -1,5 +1,6 @@
-import type { AlertItem, CustomPidDef, ObdLogEntry, ObdStateSnapshot, TempUnit, TpmsConfig, TpmsWheelPid, WidgetKind } from '../types/launcher';
+import type { AlertItem, CustomPidDef, ObdAlertThresholds, ObdLogEntry, ObdStateSnapshot, TempUnit, TpmsConfig, TpmsWheelPid, WidgetKind } from '../types/launcher';
 import { convTemp, pad2, tempUnitLabel } from '../utils/format';
+import { createDefaultObdThresholds, evaluateObdMetricLevel } from '../utils/obdThresholds';
 import { createDefaultTpmsConfig, TPMS_OBD_PRESETS } from '../utils/storage';
 
 export const TPMS_WHEEL_KEYS = ['tpms_fl', 'tpms_fr', 'tpms_rl', 'tpms_rr'] as const;
@@ -525,6 +526,8 @@ export class ObdManager {
     savedObd: { id: string; name: string } | null;
     tempUnit: TempUnit;
     tpmsConfig?: TpmsConfig;
+    thresholds?: ObdAlertThresholds;
+    obdAlertsOn?: boolean;
   } = () => ({
     telemetryOpen: false,
     tpmsModalOpen: false,
@@ -534,6 +537,8 @@ export class ObdManager {
     savedObd: null,
     tempUnit: 'c',
     tpmsConfig: createDefaultTpmsConfig(),
+    thresholds: createDefaultObdThresholds(),
+    obdAlertsOn: true,
   });
 
   public state: ObdStateSnapshot = {
@@ -589,6 +594,8 @@ export class ObdManager {
       savedObd: { id: string; name: string } | null;
       tempUnit: TempUnit;
       tpmsConfig?: TpmsConfig;
+      thresholds?: ObdAlertThresholds;
+      obdAlertsOn?: boolean;
     };
   }) {
     this.notifyToast = opts.onToast;
@@ -1173,17 +1180,21 @@ export class ObdManager {
     s: PidDef,
     full: boolean,
     activeWidget: WidgetKind,
-    drivingOn: boolean
+    drivingOn: boolean,
+    thresholds?: ObdAlertThresholds,
+    obdAlertsOn = true
   ): boolean {
     if (s.calc) return false;
     if (full) return true;
     // Fixed: always poll fuel & oil in background (slow) + stft/ltft when car widget is active + maf when trip widget active!
     if (s.k === 'spd' || s.k === 'rpm' || s.k === 'tmp' || s.k === 'volt' || s.k === 'odo' || s.k === 'fuel') return true;
     if (s.k === 'oilp' && drivingOn) return true;
-    if (s.k === 'oil' && (drivingOn || activeWidget === 'car')) return true;
-    if ((s.k === 'stft' || s.k === 'ltft') && activeWidget === 'car') return true;
+    if (s.k === 'oil' && (drivingOn || activeWidget === 'car' || (obdAlertsOn && thresholds?.oil.enabled && this.cyc % 6 === 0))) return true;
+    if ((s.k === 'stft' || s.k === 'ltft') && (activeWidget === 'car' || (obdAlertsOn && thresholds?.[s.k].enabled && this.cyc % 6 === 0))) return true;
     if (s.k === 'maf' && (activeWidget === 'trip' || activeWidget === 'eco')) return true;
     if ((s.k === 'thr' || s.k === 'load') && activeWidget === 'eco') return true;
+    if (s.k === 'load' && obdAlertsOn && thresholds?.load.enabled && this.cyc % 6 === 0) return true;
+    if (s.k === 'iat' && obdAlertsOn && thresholds?.iat.enabled && this.cyc % 6 === 0) return true;
     return false;
   }
 
@@ -1200,7 +1211,7 @@ export class ObdManager {
     try {
       for (const s of PIDS) {
         if (!this.state.tx) break;
-        if (!this.shouldPollPid(s, full, ctx.activeWidget, ctx.drivingOn)) continue;
+        if (!this.shouldPollPid(s, full, ctx.activeWidget, ctx.drivingOn, ctx.thresholds, ctx.obdAlertsOn !== false)) continue;
         if (s.k === 'oilp' && !this.state.demo) continue;
         if (this.state.sup && s.p && !this.state.sup[s.p]) continue;
         if ((this.state.nr[s.k] || 0) >= 3 && !this.state.ts[s.k]) continue;
@@ -1578,13 +1589,23 @@ export class ObdManager {
     }
   }
 
-  public getAlerts(tu: TempUnit): AlertItem[] {
+  public getAlerts(tu: TempUnit, thresholdsArg?: ObdAlertThresholds, alertsEnabledArg?: boolean): AlertItem[] {
     const a: AlertItem[] = [];
     if (!this.state.tx) return a;
+    const th = thresholdsArg ?? this.getContext().thresholds ?? createDefaultObdThresholds();
+    const alertsOn = alertsEnabledArg ?? (this.getContext().obdAlertsOn !== false);
+
     const t = this.isFresh('tmp') ? (this.state.v.tmp as number) : null;
     const v = this.isFresh('volt') ? (this.state.v.volt as number) : null;
     const oilp = this.isFresh('oilp') ? (this.state.v.oilp as number) : null;
     const rpm = this.isFresh('rpm') ? (this.state.v.rpm as number) : null;
+    const loadVal = this.isFresh('load') ? (this.state.v.load as number) : null;
+    const iatVal = this.isFresh('iat') ? (this.state.v.iat as number) : null;
+    const fuelVal = this.isFresh('fuel') ? (this.state.v.fuel as number) : null;
+    const stftVal = this.isFresh('stft') ? (this.state.v.stft as number) : null;
+    const ltftVal = this.isFresh('ltft') ? (this.state.v.ltft as number) : null;
+    const oilVal = this.isFresh('oil') ? (this.state.v.oil as number) : null;
+
     if (oilp !== null && rpm !== null && rpm >= 450 && oilp < 0.75) {
       a.push({
         sev: 'bad',
@@ -1592,33 +1613,130 @@ export class ObdManager {
         t: 'Низкое давление масла',
         s: `Давление ${oilp.toFixed(2)} бар при ${Math.round(rpm)} об/мин: проверьте уровень масла`,
         src: 'obd',
+        k: 'oilp',
       });
     }
-    if (t !== null && t > 105) {
+
+    const tmpLvl = evaluateObdMetricLevel('coolant', t, th, alertsOn);
+    if (tmpLvl !== 'ok' && t !== null) {
       a.push({
-        sev: 'bad',
+        sev: tmpLvl,
         ic: 'temp',
-        t: 'Перегрев двигателя',
-        s: `Охлаждение ${Math.round(convTemp(t, tu))} ${tempUnitLabel(tu)}: остановитесь и заглушите двигатель`,
+        t: tmpLvl === 'bad' ? 'Перегрев двигателя' : 'Повышенная температура ОЖ',
+        s:
+          tmpLvl === 'bad'
+            ? `Охлаждение ${Math.round(convTemp(t, tu))} ${tempUnitLabel(tu)}: остановитесь и заглушите двигатель`
+            : `Охлаждение ${Math.round(convTemp(t, tu))} ${tempUnitLabel(tu)} (порог ${Math.round(convTemp(th.coolant.warn, tu))} ${tempUnitLabel(tu)})`,
         src: 'obd',
+        k: 'coolant',
       });
     }
-    if (v !== null && v < 11.8) {
+
+    if (alertsOn && v !== null && th.voltage.enabled) {
+      if (v >= th.voltage.highWarn) {
+        const crit = v >= th.voltage.highCrit;
+        a.push({
+          sev: crit ? 'bad' : 'warn',
+          ic: 'battery',
+          t: crit ? 'Высокое напряжение АКБ' : 'Повышенное напряжение',
+          s: `Бортсеть ${v.toFixed(1)} В: возможен перезаряд (порог ${crit ? th.voltage.highCrit.toFixed(1) : th.voltage.highWarn.toFixed(1)} В)`,
+          src: 'obd',
+          k: 'volt_high',
+        });
+      } else if (v <= th.voltage.lowWarn) {
+        const crit = v <= th.voltage.lowCrit;
+        a.push({
+          sev: crit ? 'bad' : 'warn',
+          ic: 'battery',
+          t: crit ? 'Критический разряд АКБ' : 'Низкое напряжение АКБ',
+          s: `Бортсеть ${v.toFixed(1)} В: проверьте АКБ и генератор`,
+          src: 'obd',
+          k: 'volt_low',
+        });
+      }
+    }
+
+    const rpmLvl = evaluateObdMetricLevel('rpm', rpm, th, alertsOn);
+    if (rpmLvl !== 'ok' && rpm !== null) {
       a.push({
-        sev: 'warn',
-        ic: 'battery',
-        t: 'Низкое напряжение',
-        s: `Бортсеть ${v.toFixed(1)} В: проверьте АКБ и генератор`,
+        sev: rpmLvl,
+        ic: 'alert',
+        t: rpmLvl === 'bad' ? 'Критические обороты двигателя' : 'Высокие обороты двигателя',
+        s: `${Math.round(rpm).toLocaleString('ru-RU')} об/мин`,
         src: 'obd',
+        k: 'rpm',
       });
     }
-    if (v !== null && v > 15) {
+
+    const loadLvl = evaluateObdMetricLevel('load', loadVal, th, alertsOn);
+    if (loadLvl !== 'ok' && loadVal !== null) {
       a.push({
-        sev: 'bad',
-        ic: 'battery',
-        t: 'Высокое напряжение',
-        s: `Бортсеть ${v.toFixed(1)} В: возможен перезаряд`,
+        sev: loadLvl,
+        ic: 'alert',
+        t: loadLvl === 'bad' ? 'Перегрузка двигателя' : 'Высокая нагрузка двигателя',
+        s: `Нагрузка ${Math.round(loadVal)}%`,
         src: 'obd',
+        k: 'load',
+      });
+    }
+
+    const iatLvl = evaluateObdMetricLevel('iat', iatVal, th, alertsOn);
+    if (iatLvl !== 'ok' && iatVal !== null) {
+      a.push({
+        sev: iatLvl,
+        ic: 'temp',
+        t: iatLvl === 'bad' ? 'Перегрев воздуха на впуске' : 'Горячий воздух на впуске',
+        s: `Впуск ${Math.round(convTemp(iatVal, tu))} ${tempUnitLabel(tu)}`,
+        src: 'obd',
+        k: 'iat',
+      });
+    }
+
+    const fuelLvl = evaluateObdMetricLevel('fuel', fuelVal, th, alertsOn);
+    if (fuelLvl !== 'ok' && fuelVal !== null) {
+      a.push({
+        sev: fuelLvl,
+        ic: 'alert',
+        t: fuelLvl === 'bad' ? 'Критический остаток топлива' : 'Мало топлива в баке',
+        s: `Осталось ${Math.round(fuelVal)}%`,
+        src: 'obd',
+        k: 'fuel',
+      });
+    }
+
+    const stftLvl = evaluateObdMetricLevel('stft', stftVal, th, alertsOn);
+    if (stftLvl !== 'ok' && stftVal !== null) {
+      a.push({
+        sev: stftLvl,
+        ic: 'alert',
+        t: 'Коррекция смеси (STFT)',
+        s: `Отклонение ${stftVal > 0 ? '+' : ''}${stftVal.toFixed(1)}% (порог ±${stftLvl === 'bad' ? th.stft.crit : th.stft.warn}%)`,
+        src: 'obd',
+        k: 'stft',
+      });
+    }
+
+    const ltftLvl = evaluateObdMetricLevel('ltft', ltftVal, th, alertsOn);
+    if (ltftLvl !== 'ok' && ltftVal !== null) {
+      a.push({
+        sev: ltftLvl,
+        ic: 'alert',
+        t: 'Коррекция смеси (LTFT)',
+        s: `Отклонение ${ltftVal > 0 ? '+' : ''}${ltftVal.toFixed(1)}% (порог ±${ltftLvl === 'bad' ? th.ltft.crit : th.ltft.warn}%)`,
+        src: 'obd',
+        k: 'ltft',
+      });
+    }
+
+    const oilLvl = evaluateObdMetricLevel('oil', oilVal, th, alertsOn);
+    if (oilLvl !== 'ok' && oilVal !== null) {
+      a.push({
+        sev: oilLvl,
+        ic: 'oil',
+        t: oilLvl === 'bad' ? 'Перегрев моторного масла' : 'Высокая температура масла',
+        s: `Масло ${Math.round(convTemp(oilVal, tu))} ${tempUnitLabel(tu)}`,
+        src: 'obd',
+        k: 'oil_temp',
       });
     }
     if (this.state.mil?.on) {

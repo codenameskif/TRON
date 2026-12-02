@@ -26,7 +26,8 @@ import { useSmoothAngle, useSmoothNumber } from '../hooks/useSmoothValue';
 import type { AudioTrack, ObdStateSnapshot, Prefs, TripState, WeatherData, WidgetKind } from '../types/launcher';
 import { resetEcoStats, updateAndGetEcoStats } from '../utils/ecoAnalyzer';
 import { convTemp, fmtDeg, fmtDuration, fmtHour, fmtTime, fmtTrackTime, fmtWind, tempUnitLabel } from '../utils/format';
-import { WIDGET_CATALOG } from '../utils/storage';
+import { WIDGET_CATALOG, getCurrencySymbol } from '../utils/storage';
+import { evaluateObdMetricLevel } from '../utils/obdThresholds';
 import { getWeatherView, weatherCodeToInfo } from '../utils/weather';
 import { MusicVisualizer, type VisualizerVariant } from './MusicVisualizer';
 import { formatTpmsPressure, tpmsUnitText } from './TpmsModal';
@@ -211,6 +212,7 @@ interface FuelStatusCardProps {
   avgConsL100: number | null;
   lblCls: string;
   compact?: boolean;
+  isLowFuel?: boolean;
 }
 
 const FuelStatusCard: React.FC<FuelStatusCardProps> = ({
@@ -219,6 +221,7 @@ const FuelStatusCard: React.FC<FuelStatusCardProps> = ({
   avgConsL100,
   lblCls,
   compact = false,
+  isLowFuel,
 }) => {
   const clamped = fuelPct !== null ? Math.max(0, Math.min(100, fuelPct)) : null;
   const pctRounded = clamped !== null ? Math.round(clamped) : null;
@@ -228,7 +231,7 @@ const FuelStatusCard: React.FC<FuelStatusCardProps> = ({
       ? Math.round((litersLeft / Math.max(4, avgConsL100 ?? 8.5)) * 100)
       : null;
   const rangeText = rangeKm !== null ? `${rangeKm} км` : '— км';
-  const isCritical = clamped !== null && clamped < 15;
+  const isCritical = isLowFuel !== undefined ? isLowFuel : clamped !== null && clamped < 15;
   const pctText = pctRounded !== null ? String(pctRounded) : '—';
   const fillWidth = clamped !== null ? `${clamped.toFixed(1)}%` : '0%';
 
@@ -464,6 +467,29 @@ function renderPreviewSvg(key: string): React.ReactNode {
           <rect x="62" y="44" width="48" height="24" rx="6" fill="var(--track)" />
           <text x="38" y="29" textAnchor="middle" fontSize="13" fontWeight="600" fill="var(--text)">
             18.4 км
+          </text>
+        </svg>
+      );
+    case 'trip.fuel':
+      return (
+        <svg viewBox="0 0 120 80" className="w-full h-full" aria-hidden="true">
+          <g fill="var(--track)">
+            <rect x="10" y="10" width="48" height="26" rx="6" />
+            <rect x="62" y="10" width="48" height="26" rx="6" />
+            <rect x="10" y="42" width="48" height="26" rx="6" />
+            <rect x="62" y="42" width="48" height="26" rx="6" />
+          </g>
+          <text x="34" y="27" textAnchor="middle" fontSize="11" fontWeight="600" fill="var(--text)">
+            68%
+          </text>
+          <text x="86" y="27" textAnchor="middle" fontSize="10" fill="var(--text)">
+            8.4 л
+          </text>
+          <text x="34" y="59" textAnchor="middle" fontSize="10" fill="var(--text)">
+            245 /л
+          </text>
+          <text x="86" y="59" textAnchor="middle" fontSize="10" fill="var(--text)">
+            ~440 км
           </text>
         </svg>
       );
@@ -1166,8 +1192,15 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
   const renderTrip = () => {
     const avgSpd = trip.durationSec > 10 ? trip.distanceKm / (trip.durationSec / 3600) : 0;
     const avgCons = trip.distanceKm > 0.3 && trip.fuelUsedL > 0 ? (trip.fuelUsedL / trip.distanceKm) * 100 : null;
-    const estFuelLeft = fuelPct !== null ? (prefs.tankLiters * fuelPct) / 100 : null;
+    const clampedFuelPct = fuelPct !== null ? Math.max(0, Math.min(100, fuelPct)) : null;
+    const fuelPctRounded = clampedFuelPct !== null ? Math.round(clampedFuelPct) : null;
+    const estFuelLeft = clampedFuelPct !== null ? (prefs.tankLiters * clampedFuelPct) / 100 : null;
     const rangeKm = estFuelLeft !== null ? Math.round((estFuelLeft / Math.max(4, avgCons ?? 8.5)) * 100) : null;
+    const curSym = getCurrencySymbol(prefs.currency);
+    const hasFuelPrice = prefs.fuelPrice > 0;
+    const tripCost = hasFuelPrice ? Math.round(trip.fuelUsedL * prefs.fuelPrice) : null;
+    const tankCostLeft = estFuelLeft !== null && hasFuelPrice ? Math.round(estFuelLeft * prefs.fuelPrice) : null;
+    const isFuelLow = evaluateObdMetricLevel('fuel', clampedFuelPct, prefs.obdThresholds, prefs.obdAlertsOn !== false) !== 'ok';
 
     const resetBtn = (
       <button
@@ -1184,24 +1217,137 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
       return (
         <div className="flex-1 min-h-0 flex flex-col gap-2">
           {renderHeader('Поездка', resetBtn)}
-          <div className="flex items-center justify-between p-4 rounded-2xl bg-[var(--panel2)]">
-            <div>
+          <div className="flex items-center justify-between gap-3 p-4 rounded-2xl bg-[var(--panel2)]">
+            <div className="min-w-0">
               <b className="text-4xl md:text-5xl font-semibold tabular-nums leading-none">{trip.distanceKm.toFixed(1)} км</b>
-              <div className="text-xs text-[var(--muted)] mt-1.5">
+              <div className="text-xs text-[var(--muted)] mt-1.5 tabular-nums truncate">
                 Время {fmtDuration(trip.durationSec)} · Ср. {Math.round(avgSpd)} км/ч
               </div>
             </div>
+            {hasFuelPrice && (
+              <div className="text-right shrink-0">
+                <small className="block text-[0.6875rem] text-[var(--muted)]">За поездку</small>
+                <b className="block text-xl font-semibold tabular-nums leading-tight">
+                  ~{(tripCost ?? 0).toLocaleString('ru-RU')} {curSym}
+                </b>
+                <small className="block text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                  {prefs.fuelPrice} {curSym}/л · {trip.fuelUsedL.toFixed(1)} л
+                </small>
+              </div>
+            )}
           </div>
           <div className="flex-1 grid grid-cols-2 gap-2">
             <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
-              <small className="text-xs text-[var(--muted)]">Расход</small>
-              <b className="text-2xl font-medium tabular-nums">
-                {avgCons !== null ? `${avgCons.toFixed(1)} л/100` : '—'}
-              </b>
+              <div className="flex items-center justify-between gap-1">
+                <small className="text-xs text-[var(--muted)]">Расход</small>
+                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                  {hasFuelPrice ? `${prefs.fuelPrice} ${curSym}/л` : ''}
+                </small>
+              </div>
+              <div>
+                <b className="block text-2xl font-medium tabular-nums leading-tight">
+                  {avgCons !== null ? `${avgCons.toFixed(1)} л/100` : '— л/100'}
+                </b>
+                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                  потрачено {trip.fuelUsedL.toFixed(2)} л
+                </small>
+              </div>
             </div>
             <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
-              <small className="text-xs text-[var(--muted)]">Запас хода</small>
-              <b className="text-2xl font-medium tabular-nums">{rangeKm !== null ? `${rangeKm} км` : '—'}</b>
+              <div className="flex items-center justify-between gap-1">
+                <small className="text-xs text-[var(--muted)]">Осталось</small>
+                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                  {rangeKm !== null ? `~${rangeKm} км` : `бак ${prefs.tankLiters} л`}
+                </small>
+              </div>
+              <div>
+                <b className={`block text-2xl font-medium tabular-nums leading-tight ${isFuelLow ? 'text-[var(--warm)]' : ''}`}>
+                  {fuelPctRounded !== null ? `${fuelPctRounded}% · ${estFuelLeft!.toFixed(1)} л` : '— % · — л'}
+                </b>
+                <div className="mt-1.5 h-1.5 w-full rounded-full bg-[var(--track)] overflow-hidden" aria-hidden="true">
+                  <div
+                    className="h-full rounded-full transition-[width] duration-300"
+                    style={{
+                      width: `${(clampedFuelPct ?? 0).toFixed(1)}%`,
+                      backgroundColor: isFuelLow ? 'var(--warm)' : 'var(--blue)',
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (skin === 'fuel') {
+      return (
+        <div className="flex-1 min-h-0 flex flex-col gap-2">
+          {renderHeader('Топливо и расход', resetBtn)}
+          <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-2 min-h-0">
+            <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-1">
+                <small className="text-xs text-[var(--muted)]">Уровень · литры</small>
+                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">бак {prefs.tankLiters} л</small>
+              </div>
+              <div>
+                <b className={`block text-2xl font-semibold tabular-nums leading-tight ${isFuelLow ? 'text-[var(--warm)]' : ''}`}>
+                  {fuelPctRounded !== null ? `${fuelPctRounded}%` : '— %'}{' '}
+                  <small className="text-sm font-normal text-[var(--muted)]">
+                    {estFuelLeft !== null ? `· ${estFuelLeft.toFixed(1)} л` : '· — л'}
+                  </small>
+                </b>
+                <div className="mt-1.5 h-1.5 w-full rounded-full bg-[var(--track)] overflow-hidden" aria-hidden="true">
+                  <div
+                    className="h-full rounded-full transition-[width] duration-300"
+                    style={{
+                      width: `${(clampedFuelPct ?? 0).toFixed(1)}%`,
+                      backgroundColor: isFuelLow ? 'var(--warm)' : 'var(--blue)',
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
+              <small className="text-xs text-[var(--muted)]">Средний расход</small>
+              <div>
+                <b className="block text-2xl font-semibold tabular-nums leading-tight">
+                  {avgCons !== null ? avgCons.toFixed(1) : '—'}{' '}
+                  <small className="text-xs font-normal text-[var(--muted)]">л/100</small>
+                </b>
+                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                  за поездку {trip.fuelUsedL.toFixed(2)} л
+                </small>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
+              <small className="text-xs text-[var(--muted)]">Цена за литр</small>
+              <div>
+                <b className="block text-2xl font-semibold tabular-nums leading-tight">
+                  {hasFuelPrice ? prefs.fuelPrice : '—'}{' '}
+                  <small className="text-xs font-normal text-[var(--muted)]">{curSym}/л</small>
+                </b>
+                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                  {tripCost !== null ? `поездка ~${tripCost.toLocaleString('ru-RU')} ${curSym}` : 'укажите в обслуживании'}
+                </small>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
+              <small className="text-xs text-[var(--muted)]">Осталось</small>
+              <div>
+                <b className="block text-2xl font-semibold tabular-nums leading-tight">
+                  {rangeKm !== null ? `~${rangeKm}` : '—'}{' '}
+                  <small className="text-xs font-normal text-[var(--muted)]">км</small>
+                </b>
+                <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                  {tankCostLeft !== null
+                    ? `в баке на ~${tankCostLeft.toLocaleString('ru-RU')} ${curSym}`
+                    : `пройдено ${trip.distanceKm.toFixed(1)} км`}
+                </small>
+              </div>
             </div>
           </div>
         </div>
@@ -1213,11 +1359,17 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
         {renderHeader('Поездка', resetBtn)}
         <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-2 min-h-0">
           <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
-            <small className="text-xs text-[var(--muted)]">Пробег поездки</small>
-            <b key={trip.distanceKm.toFixed(1)} className="anim-data-fade text-2xl font-medium tabular-nums">
-              {trip.distanceKm.toFixed(1)} км
-            </b>
+            <small className="text-xs text-[var(--muted)]">Пробег · скорость</small>
+            <div>
+              <b key={trip.distanceKm.toFixed(1)} className="anim-data-fade block text-2xl font-medium tabular-nums leading-tight">
+                {trip.distanceKm.toFixed(1)} км
+              </b>
+              <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                ср. {Math.round(avgSpd)} · макс. {Math.round(trip.maxSpeed)} км/ч
+              </small>
+            </div>
           </div>
+
           <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
             <small className="text-xs text-[var(--muted)]">Время · простой</small>
             <div>
@@ -1225,22 +1377,47 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">простой {fmtDuration(trip.idleSec)}</small>
             </div>
           </div>
+
           <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
-            <small className="text-xs text-[var(--muted)]">Средняя · макс.</small>
-            <div>
-              <b className="block text-2xl font-medium tabular-nums leading-tight">{Math.round(avgSpd)} км/ч</b>
-              <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">макс. {Math.round(trip.maxSpeed)} км/ч</small>
+            <div className="flex items-center justify-between gap-1">
+              <small className="text-xs text-[var(--muted)]">Расход · цена</small>
+              <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                {hasFuelPrice ? `${prefs.fuelPrice} ${curSym}/л` : ''}
+              </small>
             </div>
-          </div>
-          <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
-            <small className="text-xs text-[var(--muted)]">Расход · запас</small>
             <div>
               <b className="block text-2xl font-medium tabular-nums leading-tight">
-                {avgCons !== null ? `${avgCons.toFixed(1)} л` : '— л/100'}
+                {avgCons !== null ? `${avgCons.toFixed(1)} л/100` : '— л/100'}
               </b>
               <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
-                {rangeKm !== null ? `запас ~${rangeKm} км` : `${trip.fuelUsedL.toFixed(2)} л всего`}
+                {trip.fuelUsedL.toFixed(2)} л{tripCost !== null ? ` · ~${tripCost.toLocaleString('ru-RU')} ${curSym}` : ''}
               </small>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-[var(--panel2)] flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-1">
+              <small className="text-xs text-[var(--muted)]">Осталось</small>
+              <small className="text-[0.6875rem] text-[var(--muted)] tabular-nums">
+                {rangeKm !== null ? `~${rangeKm} км` : `бак ${prefs.tankLiters} л`}
+              </small>
+            </div>
+            <div>
+              <b className={`block text-2xl font-medium tabular-nums leading-tight ${isFuelLow ? 'text-[var(--warm)]' : ''}`}>
+                {fuelPctRounded !== null ? `${fuelPctRounded}%` : '— %'}{' '}
+                <small className="text-sm font-normal text-[var(--muted)]">
+                  {estFuelLeft !== null ? `· ${estFuelLeft.toFixed(1)} л` : '· — л'}
+                </small>
+              </b>
+              <div className="mt-1.5 h-1.5 w-full rounded-full bg-[var(--track)] overflow-hidden" aria-hidden="true">
+                <div
+                  className="h-full rounded-full transition-[width] duration-300"
+                  style={{
+                    width: `${(clampedFuelPct ?? 0).toFixed(1)}%`,
+                    backgroundColor: isFuelLow ? 'var(--warm)' : 'var(--blue)',
+                  }}
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -1256,14 +1433,21 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
     const ltftVal = ltft !== null ? `${ltft > 0 ? '+' : ''}${ltft.toFixed(1)}` : '—';
     const oilVal = oilC !== null ? String(Math.round(convTemp(oilC, prefs.wu))) : '—';
 
+    const alertsOn = prefs.obdAlertsOn !== false;
+    const fuelWarn = evaluateObdMetricLevel('fuel', fuelPct, prefs.obdThresholds, alertsOn) !== 'ok';
+    const voltWarn = evaluateObdMetricLevel('voltage', volt, prefs.obdThresholds, alertsOn) !== 'ok';
+    const tmpWarn = evaluateObdMetricLevel('coolant', tmpC, prefs.obdThresholds, alertsOn) !== 'ok';
+    const stftWarn = evaluateObdMetricLevel('stft', stft, prefs.obdThresholds, alertsOn) !== 'ok';
+    const ltftWarn = evaluateObdMetricLevel('ltft', ltft, prefs.obdThresholds, alertsOn) !== 'ok';
+
     if (skin === 'list') {
       const listRows = [
         { k: 'spd', label: 'Скорость', val: String(spd), unit: 'км/ч', hist: obd.h.spd || [], warn: false },
-        { k: 'fuel', label: 'Топливо', val: fuelPct !== null ? String(Math.round(fuelPct)) : '—', unit: '%', hist: obd.h.fuel || [], warn: fuelPct !== null && fuelPct < 15 },
-        { k: 'volt', label: 'Аккумулятор', val: voltVal, unit: 'В', hist: obd.h.volt || [], warn: volt !== null && (volt < 11.8 || volt > 15) },
-        { k: 'tmp', label: 'Температура ОЖ', val: tmpVal, unit: tuLabel, hist: obd.h.tmp || [], warn: tmpC !== null && tmpC > 105 },
-        { k: 'stft', label: 'Коррекция смеси, краткосрочная', val: stftVal, unit: '%', hist: obd.h.stft || [], warn: false },
-        { k: 'ltft', label: 'Коррекция смеси, долгосрочная', val: ltftVal, unit: '%', hist: obd.h.ltft || [], warn: ltft !== null && Math.abs(ltft) > 15 },
+        { k: 'fuel', label: 'Топливо', val: fuelPct !== null ? String(Math.round(fuelPct)) : '—', unit: '%', hist: obd.h.fuel || [], warn: fuelWarn },
+        { k: 'volt', label: 'Аккумулятор', val: voltVal, unit: 'В', hist: obd.h.volt || [], warn: voltWarn },
+        { k: 'tmp', label: 'Температура ОЖ', val: tmpVal, unit: tuLabel, hist: obd.h.tmp || [], warn: tmpWarn },
+        { k: 'stft', label: 'Коррекция смеси, краткосрочная', val: stftVal, unit: '%', hist: obd.h.stft || [], warn: stftWarn },
+        { k: 'ltft', label: 'Коррекция смеси, долгосрочная', val: ltftVal, unit: '%', hist: obd.h.ltft || [], warn: ltftWarn },
       ];
       const pdfBtn = onOpenPdfReport ? (
         <button
@@ -1313,7 +1497,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
         val: voltVal,
         unit: 'В',
         hist: obd.h.volt || [],
-        warn: volt !== null && (volt < 11.8 || volt > 15),
+        warn: voltWarn,
       },
       {
         k: 'tmp',
@@ -1321,7 +1505,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
         val: tmpVal,
         unit: tuLabel,
         hist: obd.h.tmp || [],
-        warn: tmpC !== null && tmpC > 105,
+        warn: tmpWarn,
       },
       ...(isSix
         ? [
@@ -1331,7 +1515,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               val: stftVal,
               unit: '%',
               hist: obd.h.stft || [],
-              warn: false,
+              warn: stftWarn,
             },
             {
               k: 'ltft',
@@ -1339,7 +1523,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               val: ltftVal,
               unit: '%',
               hist: obd.h.ltft || [],
-              warn: ltft !== null && Math.abs(ltft) > 15,
+              warn: ltftWarn,
             },
           ]
         : []),
@@ -1402,6 +1586,7 @@ export const WidgetPanel: React.FC<WidgetPanelProps> = ({
               avgConsL100={avgCons}
               lblCls={lblCls}
               compact={isSix}
+              isLowFuel={fuelWarn}
             />
           </button>
 

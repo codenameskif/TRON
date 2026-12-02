@@ -30,12 +30,21 @@ import {
   syncAndroidBrightness,
 } from './services/androidBridge';
 import { obdManager } from './services/obdService';
-import type { AlertItem, AppId, BuiltinAppId, CustomPidDef, Prefs, TripState, WeatherData } from './types/launcher';
+import type { AlertItem, AppId, BuiltinAppId, CustomPidDef, ObdEventLogEntry, ObdThresholdKey, Prefs, TripState, WeatherData } from './types/launcher';
 import { fmtDeg, fmtKm, fmtTime, fmtWind, getGreeting, getGreetingIconKey, hexLuminance } from './utils/format';
 import { launchQuickMapApp } from './utils/externalMaps';
 import { launchQuickMusicApp } from './utils/externalMusic';
 import { CircularKalmanFilter, ScalarKalmanFilter, shortestAngleDiffDeg } from './utils/kalmanFilter';
 import { evaluateCustomMaintenanceItem } from './utils/maintenance';
+import {
+  MAX_OBD_EVENT_REPORTS,
+  OBD_THRESHOLD_TO_PID,
+  clearObdEventLog,
+  getObdEventTitle,
+  loadObdEventLog,
+  saveObdEventLog,
+} from './utils/obdEventLog';
+import { evaluateObdMetricLevel, normalizeObdThresholds } from './utils/obdThresholds';
 import { classifyFps, measureFps } from './utils/perf';
 import { ACCENTS, FONTS, FONT_SCALE_PRESETS, loadPrefs, loadTrip, normalizeDock, savePrefs, saveTrip } from './utils/storage';
 import {
@@ -92,7 +101,26 @@ export default function App() {
   } | null>(null);
   const [sensorHeading, setSensorHeading] = useState<number | null>(null);
 
-  const [, setObdTick] = useState(0);
+  const [obdTick, setObdTick] = useState(0);
+  const [obdEventLog, setObdEventLog] = useState<ObdEventLogEntry[]>(() => loadObdEventLog());
+  const obdEventLogRef = useRef<ObdEventLogEntry[]>(obdEventLog);
+  obdEventLogRef.current = obdEventLog;
+  const activeObdEpisodesRef = useRef<
+    Partial<
+      Record<
+        ObdThresholdKey,
+        {
+          id: string;
+          startedAt: number;
+          triggerValue: number;
+          peakValue: number;
+          severity: 'warn' | 'bad';
+          direction: 'high' | 'low' | 'abs';
+          lastCommittedSec: number;
+        }
+      >
+    >
+  >({});
   const [trip, setTrip] = useState<TripState>(() => loadTrip());
   const [warmup, setWarmup] = useState<WarmupState>({
     mode: 'idle',
@@ -390,6 +418,8 @@ export default function App() {
         savedObd: prefsRef.current.obd,
         tempUnit: prefsRef.current.wu,
         tpmsConfig: prefsRef.current.tpms,
+        thresholds: prefsRef.current.obdThresholds,
+        obdAlertsOn: prefsRef.current.obdAlertsOn !== false,
       }),
     });
     const onVis = () => obdManager.onVisibilityChange();
@@ -828,10 +858,179 @@ export default function App() {
         });
       }
     }
-    out.push(...obdManager.getAlerts(prefs.wu));
+    out.push(...obdManager.getAlerts(prefs.wu, prefs.obdThresholds, prefs.obdAlertsOn !== false));
     const prio = { bad: 0, warn: 1, info: 2, ok: 3 };
     return out.sort((a, b) => prio[a.sev] - prio[b.sev]);
-  }, [wx, prefs.m, prefs.wu, obd.v.tmp, obd.v.volt, obd.mil, obd.tx]);
+  }, [
+    wx,
+    prefs.m,
+    prefs.wu,
+    prefs.obdAlertsOn,
+    prefs.obdThresholds,
+    obd.v.tmp,
+    obd.v.volt,
+    obd.v.rpm,
+    obd.v.load,
+    obd.v.iat,
+    obd.v.fuel,
+    obd.v.oil,
+    obd.v.stft,
+    obd.v.ltft,
+    obd.v.oilp,
+    obd.mil,
+    obd.tx,
+  ]);
+
+  // Record OBD deviation events when master alert toggle is active (strictly capped at 3 latest reports)
+  useEffect(() => {
+    const alertsOn = prefs.obdAlertsOn !== false;
+    const obdActive = obd.tx || obd.demo;
+    const nowMs = Date.now();
+
+    if (!alertsOn || !obdActive) {
+      const activeKeys = Object.keys(activeObdEpisodesRef.current) as ObdThresholdKey[];
+      if (activeKeys.length > 0) {
+        const finalized = obdEventLogRef.current.map((entry) => {
+          const ep = activeObdEpisodesRef.current[entry.metricKey];
+          if (ep && ep.id === entry.id) {
+            const durationSec = Math.max(1, Math.round((nowMs - ep.startedAt) / 1000));
+            return { ...entry, endedAt: nowMs, durationSec, active: false };
+          }
+          return entry.active ? { ...entry, active: false } : entry;
+        });
+        activeObdEpisodesRef.current = {};
+        obdEventLogRef.current = finalized;
+        setObdEventLog(finalized);
+        saveObdEventLog(finalized);
+      }
+      return;
+    }
+
+    const th = normalizeObdThresholds(prefs.obdThresholds);
+    let nextLog = obdEventLogRef.current.slice(0, MAX_OBD_EVENT_REPORTS);
+    let logChanged = false;
+
+    for (const key of Object.keys(OBD_THRESHOLD_TO_PID) as ObdThresholdKey[]) {
+      const pidKey = OBD_THRESHOLD_TO_PID[key];
+      const fresh = obdManager.isFresh(pidKey);
+      const val = fresh ? obd.v[pidKey] : null;
+      const activeEp = activeObdEpisodesRef.current[key];
+
+      if (val === null || val === undefined || !Number.isFinite(val)) {
+        continue;
+      }
+
+      const lvl = evaluateObdMetricLevel(key, val, th, true);
+
+      if (lvl !== 'ok') {
+        const direction: 'high' | 'low' | 'abs' =
+          key === 'fuel'
+            ? 'low'
+            : key === 'voltage' && val <= th.voltage.lowWarn
+            ? 'low'
+            : key === 'stft' || key === 'ltft'
+            ? 'abs'
+            : 'high';
+
+        if (!activeEp) {
+          const id = `${key}_${nowMs}`;
+          activeObdEpisodesRef.current[key] = {
+            id,
+            startedAt: nowMs,
+            triggerValue: val,
+            peakValue: val,
+            severity: lvl,
+            direction,
+            lastCommittedSec: 1,
+          };
+          const newEntry: ObdEventLogEntry = {
+            id,
+            metricKey: key,
+            startedAt: nowMs,
+            endedAt: nowMs,
+            durationSec: 1,
+            triggerValue: val,
+            peakValue: val,
+            severity: lvl,
+            direction,
+            eventLabel: getObdEventTitle(key, lvl, direction),
+            active: true,
+          };
+          nextLog = [newEntry, ...nextLog.filter((item) => item.id !== id)].slice(0, MAX_OBD_EVENT_REPORTS);
+          logChanged = true;
+        } else {
+          const nextPeak =
+            direction === 'low'
+              ? Math.min(activeEp.peakValue, val)
+              : direction === 'abs'
+              ? Math.abs(val) > Math.abs(activeEp.peakValue)
+                ? val
+                : activeEp.peakValue
+              : Math.max(activeEp.peakValue, val);
+          const nextSeverity: 'warn' | 'bad' =
+            activeEp.severity === 'bad' || lvl === 'bad' ? 'bad' : 'warn';
+          const durationSec = Math.max(1, Math.round((nowMs - activeEp.startedAt) / 1000));
+
+          if (
+            nextPeak !== activeEp.peakValue ||
+            nextSeverity !== activeEp.severity ||
+            durationSec !== activeEp.lastCommittedSec ||
+            direction !== activeEp.direction
+          ) {
+            activeEp.peakValue = nextPeak;
+            activeEp.severity = nextSeverity;
+            activeEp.direction = direction;
+            activeEp.lastCommittedSec = durationSec;
+
+            nextLog = nextLog.map((item) =>
+              item.id === activeEp.id
+                ? {
+                    ...item,
+                    endedAt: nowMs,
+                    durationSec,
+                    peakValue: nextPeak,
+                    severity: nextSeverity,
+                    direction,
+                    eventLabel: getObdEventTitle(key, nextSeverity, direction),
+                    active: true,
+                  }
+                : item
+            );
+            logChanged = true;
+          }
+        }
+      } else if (activeEp) {
+        const durationSec = Math.max(1, Math.round((nowMs - activeEp.startedAt) / 1000));
+        nextLog = nextLog.map((item) =>
+          item.id === activeEp.id
+            ? {
+                ...item,
+                endedAt: nowMs,
+                durationSec,
+                active: false,
+              }
+            : item
+        );
+        delete activeObdEpisodesRef.current[key];
+        logChanged = true;
+      }
+    }
+
+    if (logChanged) {
+      const trimmed = nextLog.slice(0, MAX_OBD_EVENT_REPORTS);
+      obdEventLogRef.current = trimmed;
+      setObdEventLog(trimmed);
+      saveObdEventLog(trimmed);
+    }
+  }, [obdTick, obd.tx, obd.demo, prefs.obdAlertsOn, prefs.obdThresholds, obd.v]);
+
+  const handleClearObdEventLog = useCallback(() => {
+    activeObdEpisodesRef.current = {};
+    obdEventLogRef.current = [];
+    setObdEventLog([]);
+    clearObdEventLog();
+    showToast('Журнал событий очищен', { sev: 'info' });
+  }, [showToast]);
 
   const handleToggleTheme = (e: React.MouseEvent) => {
     const solarStatus = getWeatherDayNightInfo(wx, Date.now());
@@ -1073,8 +1272,12 @@ export default function App() {
       ...(urgentCustom ? [`${urgentCustom.item.title}: ${urgentCustom.ev.dueText}`] : []),
     ].join(' · ');
 
-    const obdBad = obd.mil || (voltage != null && voltage < 11.7) || (coolantC != null && coolantC >= 105);
-    const obdWarn = (fuelPct != null && fuelPct <= 15) || (voltage != null && voltage < 12.1);
+    const obdAlertsOn = prefs.obdAlertsOn !== false;
+    const voltLvl = evaluateObdMetricLevel('voltage', voltage, prefs.obdThresholds, obdAlertsOn);
+    const coolLvl = evaluateObdMetricLevel('coolant', coolantC, prefs.obdThresholds, obdAlertsOn);
+    const fuelLvl = evaluateObdMetricLevel('fuel', fuelPct, prefs.obdThresholds, obdAlertsOn);
+    const obdBad = obd.mil || voltLvl === 'bad' || coolLvl === 'bad' || fuelLvl === 'bad';
+    const obdWarn = voltLvl === 'warn' || coolLvl === 'warn' || fuelLvl === 'warn';
     const obdSev: 'bad' | 'warn' | 'ok' = obdBad ? 'bad' : obdWarn ? 'warn' : 'ok';
 
     const maintBad = oilLeft === 0 || svcLeft === 0 || tire.lvl === 'bad' || hasCustomBad;
@@ -1088,7 +1291,7 @@ export default function App() {
       maintSev,
       maintLine,
     };
-  }, [prefs.m, prefs.wu, wx, voltage, coolantC, fuelPct, obd.mil, obd.tx, obd.demo]);
+  }, [prefs.m, prefs.wu, prefs.obdAlertsOn, prefs.obdThresholds, wx, voltage, coolantC, fuelPct, obd.mil, obd.tx, obd.demo]);
 
   const briefingSnapshotRef = useRef({
     roadStatus,
@@ -1871,6 +2074,8 @@ export default function App() {
           onStartDrivingTest={handleStartDrivingTest}
           onRefreshAndroidApps={refreshAndroidAppsList}
           onGrantMediaAccess={handleGrantMediaAccess}
+          obdEventLog={obdEventLog}
+          onClearObdEventLog={handleClearObdEventLog}
           onToast={showToast}
         />
       )}
@@ -1883,6 +2088,8 @@ export default function App() {
           wx={wx}
           wxFailed={wxFailed}
           alerts={alerts}
+          obdEventLog={obdEventLog}
+          onClearObdEventLog={handleClearObdEventLog}
           trip={trip}
           fuelPct={fuelPct}
           onClose={() => setActiveDialog(null)}

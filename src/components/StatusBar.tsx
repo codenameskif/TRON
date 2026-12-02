@@ -37,6 +37,7 @@ import type { AlertItem, Prefs, StatusBarIconId, WeatherData } from '../types/la
 import { convTemp, fmtDeg, fmtTime, tempUnitLabel } from '../utils/format';
 import { DEFAULT_STATUS_BAR_ICON_ORDER } from '../utils/storage';
 import { evaluateCustomMaintenanceItem } from '../utils/maintenance';
+import { evaluateObdMetricLevel, type ThresholdSeverity } from '../utils/obdThresholds';
 import { getTireInfo, getWeatherView, weatherCodeToInfo } from '../utils/weather';
 import { WxIcon } from './WxIcon';
 
@@ -253,7 +254,9 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           </button>
         );
 
-      case 'fuel':
+      case 'fuel': {
+        const lvl = evaluateObdMetricLevel('fuel', fuelPct, prefs.obdThresholds, prefs.obdAlertsOn !== false);
+        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
@@ -263,13 +266,16 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Fuel className="w-4 h-4 shrink-0" />
-            <b className={`font-medium ${fuelPct !== null && fuelPct < 15 ? 'text-[#ff5a5f]' : 'text-[var(--text)]'}`}>
+            <b className={`font-medium ${cls}`}>
               {fuelPct !== null ? `${Math.round(fuelPct)}%` : '—%'}
             </b>
           </button>
         );
+      }
 
-      case 'coolant':
+      case 'coolant': {
+        const lvl = evaluateObdMetricLevel('coolant', coolantC, prefs.obdThresholds, prefs.obdAlertsOn !== false);
+        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
@@ -279,13 +285,16 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Thermometer className="w-4 h-4 shrink-0" />
-            <b className={`font-medium ${coolantC !== null && coolantC > 105 ? 'text-[#ff5a5f]' : 'text-[var(--text)]'}`}>
+            <b className={`font-medium ${cls}`}>
               {coolantC !== null ? `${Math.round(convTemp(coolantC, prefs.wu))}${tempUnitLabel(prefs.wu)}` : '—°'}
             </b>
           </button>
         );
+      }
 
-      case 'voltage':
+      case 'voltage': {
+        const lvl = evaluateObdMetricLevel('voltage', voltage, prefs.obdThresholds, prefs.obdAlertsOn !== false);
+        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
@@ -295,18 +304,17 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <CarBattery className="w-4 h-4 shrink-0" />
-            <b
-              className={`font-medium ${
-                voltage !== null && (voltage < 11.8 || voltage > 15) ? 'text-[#ff5a5f]' : 'text-[var(--text)]'
-              }`}
-            >
+            <b className={`font-medium ${cls}`}>
               {voltage !== null ? `${voltage.toFixed(1)}В` : '—В'}
             </b>
           </button>
         );
+      }
 
       case 'rpm': {
         const rpmVal = obdMetrics?.rpm ?? null;
+        const lvl = evaluateObdMetricLevel('rpm', rpmVal, prefs.obdThresholds, prefs.obdAlertsOn !== false);
+        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
@@ -316,7 +324,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Gauge className="w-4 h-4 shrink-0" />
-            <b className={`font-medium ${rpmVal !== null && rpmVal > 6000 ? 'text-[#ff5a5f]' : 'text-[var(--text)]'}`}>
+            <b className={`font-medium ${cls}`}>
               {rpmVal !== null ? `${Math.round(rpmVal)} об` : '— об'}
             </b>
           </button>
@@ -343,6 +351,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
       case 'oilTemp': {
         const oilVal = obdMetrics?.oilTemp ?? null;
+        const lvl: ThresholdSeverity = evaluateObdMetricLevel('oil', oilVal, prefs.obdThresholds, prefs.obdAlertsOn !== false);
+        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
@@ -352,7 +362,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Droplets className="w-4 h-4 shrink-0" />
-            <b className={`font-medium ${oilVal !== null && oilVal > 125 ? 'text-[#ff5a5f]' : 'text-[var(--text)]'}`}>
+            <b className={`font-medium ${cls}`}>
               {oilVal !== null ? `${Math.round(convTemp(oilVal, prefs.wu))}${tempUnitLabel(prefs.wu)}` : '—°'}
             </b>
           </button>
@@ -397,6 +407,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
       case 'load': {
         const loadVal = obdMetrics?.load ?? null;
+        const lvl = evaluateObdMetricLevel('load', loadVal, prefs.obdThresholds, prefs.obdAlertsOn !== false);
+        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
@@ -406,7 +418,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Cpu className="w-4 h-4 shrink-0" />
-            <b className={`font-medium ${loadVal !== null && loadVal > 90 ? 'text-[#f5c02e]' : 'text-[var(--text)]'}`}>
+            <b className={`font-medium ${cls}`}>
               {loadVal !== null ? `${Math.round(loadVal)}%` : '—%'}
             </b>
           </button>
@@ -415,6 +427,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
       case 'iat': {
         const iatVal = obdMetrics?.iat ?? null;
+        const lvl = evaluateObdMetricLevel('iat', iatVal, prefs.obdThresholds, prefs.obdAlertsOn !== false);
+        const cls = lvl === 'bad' ? 'text-[#ff5a5f]' : lvl === 'warn' ? 'text-[#f5c02e]' : 'text-[var(--text)]';
         return (
           <button
             key={id}
@@ -424,7 +438,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             className="flex items-center gap-1 min-h-[38px] px-1.5 rounded-xl hover:bg-[var(--panel2)] transition-colors text-xs md:text-sm text-[var(--muted)] tabular-nums whitespace-nowrap shrink-0"
           >
             <Wind className="w-4 h-4 shrink-0" />
-            <b className="font-medium text-[var(--text)]">
+            <b className={`font-medium ${cls}`}>
               {iatVal !== null ? `${Math.round(convTemp(iatVal, prefs.wu))}${tempUnitLabel(prefs.wu)}` : '—°'}
             </b>
           </button>

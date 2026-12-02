@@ -4,6 +4,8 @@ export type FontSizeIdx = 0 | 1 | 2 | 3;
 export type FontFamilyKey = 'oswald' | 'google' | 'noto';
 export type TimeFormatMode = 'auto' | '24' | '12';
 export type TempUnit = 'c' | 'f';
+export type CurrencyCode = 'RUB' | 'KZT' | 'BYN' | 'UAH' | 'UZS' | 'KGS' | 'USD' | 'EUR';
+export type LanguageCode = 'auto' | 'ru' | 'en' | 'kk' | 'uk';
 export type BuiltinAppId = 'map' | 'phone' | 'tel' | 'trip' | 'roadtrip' | 'media' | 'wx' | 'set' | 'apps';
 export type AppId = BuiltinAppId | `pkg:${string}`;
 
@@ -137,6 +139,43 @@ export interface CustomPidDef {
   enabled: boolean;
 }
 
+export type ObdThresholdKey =
+  | 'coolant'
+  | 'voltage'
+  | 'rpm'
+  | 'load'
+  | 'iat'
+  | 'fuel'
+  | 'stft'
+  | 'ltft'
+  | 'oil';
+
+export interface ObdAlertThresholds {
+  coolant: { enabled: boolean; warn: number; crit: number };
+  voltage: { enabled: boolean; highWarn: number; highCrit: number; lowWarn: number; lowCrit: number };
+  rpm: { enabled: boolean; warn: number; crit: number };
+  load: { enabled: boolean; warn: number; crit: number };
+  iat: { enabled: boolean; warn: number; crit: number };
+  fuel: { enabled: boolean; warn: number; crit: number };
+  stft: { enabled: boolean; warn: number; crit: number };
+  ltft: { enabled: boolean; warn: number; crit: number };
+  oil: { enabled: boolean; warn: number; crit: number };
+}
+
+export interface ObdEventLogEntry {
+  id: string;
+  metricKey: ObdThresholdKey;
+  startedAt: number;
+  endedAt: number;
+  durationSec: number;
+  triggerValue: number;
+  peakValue: number;
+  severity: 'warn' | 'bad';
+  direction: 'high' | 'low' | 'abs';
+  eventLabel: string;
+  active?: boolean;
+}
+
 export type TpmsUnit = 'bar' | 'psi' | 'kpa';
 export type TpmsObdProfile = 'auto' | 'toyota' | 'hyundai' | 'custom';
 
@@ -250,6 +289,9 @@ export interface Prefs {
   wakeLock: boolean;
   tankLiters: number;
   fuelPrice: number;
+  currency: CurrencyCode;
+  obdAlertsOn?: boolean;
+  obdThresholds?: ObdAlertThresholds;
   customPids: CustomPidDef[];
   tpmsManual: TpmsManualData;
   tpms: TpmsConfig;
@@ -258,6 +300,8 @@ export interface Prefs {
   music?: MusicSettingsConfig;
   roadTrip?: RoadTripConfig;
   androidAppCache?: Record<string, { label: string; icon?: string }>;
+  lang?: LanguageCode;
+  autoBackup?: boolean;
 }
 
 export interface RoadTripChecklistItem {
